@@ -1,0 +1,97 @@
+import { useEffect, useRef, useCallback } from "react";
+import { useBoardStore } from "@/store/boardStore";
+import type { CardData, ActionItemData, Participant } from "@/types";
+
+const WS_URL = import.meta.env.VITE_WS_URL || `${window.location.protocol === "https:" ? "wss:" : "ws:"}//${window.location.host}`;
+
+export function useWebSocket(slug: string | undefined, token: string, displayName: string | null) {
+  const wsRef = useRef<WebSocket | null>(null);
+  const store = useBoardStore();
+
+  useEffect(() => {
+    if (!slug || !token) return;
+
+    const ws = new WebSocket(`${WS_URL}/ws/${slug}?token=${token}`);
+    wsRef.current = ws;
+
+    ws.onopen = () => {
+      store.setConnected(true);
+      // Send display name after connecting
+      if (displayName) {
+        ws.send(JSON.stringify({ type: "set_display_name", data: { display_name: displayName } }));
+      }
+    };
+    ws.onclose = () => {
+      store.setConnected(false);
+      // Reconnect after 2s
+      setTimeout(() => {
+        if (wsRef.current === ws) {
+          wsRef.current = null;
+        }
+      }, 2000);
+    };
+
+    ws.onmessage = (event) => {
+      const msg = JSON.parse(event.data);
+      switch (msg.type) {
+        case "board_state":
+          store.setBoard(msg.data);
+          break;
+        case "card_added":
+        case "card_updated":
+          store.addCard(msg.data as CardData);
+          break;
+        case "cards_merged":
+          store.mergeCards(
+            msg.data.source_id,
+            msg.data.target_id,
+            msg.data.target_text
+          );
+          break;
+        case "phase_changed":
+          store.setPhase(msg.data.phase);
+          break;
+        case "your_votes":
+          store.setMyVotes(msg.data.card_ids);
+          break;
+        case "timer_started":
+          store.setTimerRemaining(msg.data.seconds);
+          store.setTimerActive(true);
+          break;
+        case "timer_update":
+          store.setTimerRemaining(msg.data.remaining);
+          break;
+        case "timer_finished":
+        case "timer_stopped":
+          store.setTimerRemaining(null);
+          store.setTimerActive(false);
+          break;
+        case "action_added":
+          store.addActionItem(msg.data as ActionItemData);
+          break;
+        case "action_updated":
+          store.updateActionItem(msg.data as ActionItemData);
+          break;
+        case "participants_updated":
+          store.setParticipants(msg.data.participants as Participant[]);
+          break;
+      }
+    };
+
+    return () => {
+      ws.close();
+      wsRef.current = null;
+    };
+  }, [slug, token, displayName]);
+
+  const send = useCallback(
+    (type: string, data: Record<string, unknown>) => {
+      if (wsRef.current?.readyState === WebSocket.OPEN) {
+        wsRef.current.send(JSON.stringify({ type, data }));
+      }
+    },
+    []
+  );
+
+  return { send };
+}

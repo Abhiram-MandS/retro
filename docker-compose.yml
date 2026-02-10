@@ -1,0 +1,44 @@
+services:
+  backend:
+    build:
+      context: ./backend
+    env_file: .env
+    environment:
+      - DATABASE_URL=sqlite+aiosqlite:///./data/retroboard.db
+    volumes:
+      - db_data:/app/data
+    restart: unless-stopped
+
+  frontend:
+    build:
+      context: ./frontend
+      args:
+        VITE_API_URL: https://${API_DOMAIN:-api.retro.localhost}
+        VITE_WS_URL: wss://${API_DOMAIN:-api.retro.localhost}
+    volumes:
+      - frontend_dist:/dist
+    entrypoint: ["true"]
+
+  caddy:
+    image: caddy:2-alpine
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile
+      - frontend_dist:/srv/frontend:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    environment:
+      - DOMAIN=${DOMAIN:-retro.localhost}
+      - API_DOMAIN=${API_DOMAIN:-api.retro.localhost}
+    depends_on:
+      - backend
+      - frontend
+    restart: unless-stopped
+
+volumes:
+  db_data:
+  frontend_dist:
+  caddy_data:
+  caddy_config:

@@ -1,0 +1,375 @@
+import { useParams } from "react-router-dom";
+import { useMemo, useState, useEffect } from "react";
+import { Kanban } from "react-kanban-kit";
+import type { BoardData as KanbanBoardData } from "react-kanban-kit";
+
+import { useBoardStore } from "@/store/boardStore";
+import { useWebSocket } from "@/hooks/useWebSocket";
+import { getUserToken, getDisplayName, setDisplayName as saveDisplayName, saveSession } from "@/utils/helpers";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Badge } from "@/components/ui/badge";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
+import { cn } from "@/lib/utils";
+import PhaseControls from "./PhaseControls";
+import ActionsPanel from "./ActionsPanel";
+
+export default function RetroBoard() {
+  const { slug } = useParams<{ slug: string }>();
+  const userToken = useMemo(() => getUserToken(), []);
+  const [displayName, setDisplayNameState] = useState<string | null>(null);
+  const [nameInput, setNameInput] = useState(() => getDisplayName() || "");
+  const { send } = useWebSocket(slug, userToken, displayName);
+  const board = useBoardStore((s) => s.board);
+  const myVotes = useBoardStore((s) => s.myVotes);
+  const connected = useBoardStore((s) => s.connected);
+  const participants = useBoardStore((s) => s.participants);
+  const timerActive = useBoardStore((s) => s.timerActive);
+
+  // Key to force Kanban re-render after drag (prevents card swapping)
+  const [kanbanKey, setKanbanKey] = useState(0);
+
+  const [cardInputs, setCardInputs] = useState<Record<string, string>>({});
+
+  // Save session to localStorage for quick re-access
+  useEffect(() => {
+    if (board && slug) saveSession(slug, board.name);
+  }, [board?.name, slug]);
+
+  const visibleCards = board?.cards.filter((c) => c.merged_into_id === null) ?? [];
+
+  // Build react-kanban-kit dataSource
+  const dataSource: KanbanBoardData = useMemo(() => {
+    if (!board) return { root: { id: "root", title: "", children: [], totalChildrenCount: 0, parentId: null } } as unknown as KanbanBoardData;
+    const ds: Record<string, unknown> = {
+      root: {
+        id: "root",
+        title: board.name,
+        children: board.columns.map((c) => c.id),
+        totalChildrenCount: board.columns.length,
+        parentId: null,
+      },
+    };
+
+    for (const col of board.columns) {
+      const colCards = visibleCards
+        .filter((c) => c.column_id === col.id)
+        .sort((a, b) => a.position - b.position);
+
+      ds[col.id] = {
+        id: col.id,
+        title: col.name,
+        children: colCards.map((c) => c.id),
+        totalChildrenCount: colCards.length,
+        parentId: "root",
+      };
+
+      for (const card of colCards) {
+        ds[card.id] = {
+          id: card.id,
+          title: card.text,
+          parentId: col.id,
+          children: [],
+          totalChildrenCount: 0,
+          type: "card",
+          content: {
+            author_token: card.author_token,
+            vote_count: card.vote_count,
+            isOwn: card.author_token === userToken,
+          },
+        };
+      }
+    }
+
+    return ds as KanbanBoardData;
+  }, [board, visibleCards, userToken]);
+
+  // Display name prompt
+  if (!displayName) {
+    return (
+      <div className="min-h-screen bg-background flex items-center justify-center p-4">
+        <div className="w-full max-w-sm space-y-4 text-center">
+          <h2 className="text-xl font-semibold">Join RetroBoard</h2>
+          <p className="text-sm text-muted-foreground">Enter your display name to join the session</p>
+          <Input
+            value={nameInput}
+            onChange={(e) => setNameInput(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && nameInput.trim()) {
+                saveDisplayName(nameInput.trim());
+                setDisplayNameState(nameInput.trim());
+              }
+            }}
+            placeholder="Your name"
+            autoFocus
+          />
+          <Button
+            className="w-full"
+            disabled={!nameInput.trim()}
+            onClick={() => {
+              saveDisplayName(nameInput.trim());
+              setDisplayNameState(nameInput.trim());
+            }}
+          >
+            Join Board
+          </Button>
+        </div>
+      </div>
+    );
+  }
+
+  if (!board) {
+    return (
+      <div className="flex items-center justify-center min-h-screen">
+        <p className="text-lg text-muted-foreground">
+          {connected ? "Loading board..." : "Connecting..."}
+        </p>
+      </div>
+    );
+  }
+
+  const isGrouping = board.phase === "GROUPING";
+  const isVoting = board.phase === "VOTING";
+  const isActions = board.phase === "ACTIONS";
+
+  const votesUsed = myVotes.length;
+  const votesLeft = board.votes_per_user - votesUsed;
+
+  const handleCardMove = (move: {
+    cardId: string;
+    fromColumnId: string;
+    toColumnId: string;
+    taskAbove: string | null;
+    taskBelow: string | null;
+  }) => {
+    if (isGrouping) {
+      const targetId = move.taskAbove || move.taskBelow;
+      if (targetId && targetId !== move.cardId) {
+        send("merge_cards", {
+          source_id: move.cardId,
+          target_id: targetId,
+        });
+      }
+    }
+    // Force re-render to snap cards back to their server-side positions
+    setKanbanKey((k) => k + 1);
+  };
+
+  const handleAddCard = (columnId: string) => {
+    const text = cardInputs[columnId]?.trim();
+    if (!text) return;
+    send("add_card", { column_id: columnId, text });
+    setCardInputs((prev) => ({ ...prev, [columnId]: "" }));
+  };
+
+  const handleVote = (cardId: string) => {
+    if (myVotes.includes(cardId) && !board.allow_multi_vote) {
+      send("unvote", { card_id: cardId });
+    } else {
+      send("vote", { card_id: cardId });
+    }
+  };
+
+  const configMap = {
+    card: {
+      render: ({
+        data,
+      }: {
+        data: {
+          id: string;
+          title: string;
+          content?: {
+            author_token: string;
+            vote_count: number;
+            isOwn: boolean;
+          };
+        };
+      }) => {
+        const isOwn = data.content?.isOwn || false;
+        const voteCount = data.content?.vote_count || 0;
+        const myVoteCount = myVotes.filter((id) => id === data.id).length;
+        const isVoted = myVoteCount > 0;
+
+        return (
+          <div
+            className={cn(
+              "rounded-lg border bg-card p-3 text-sm shadow-sm transition-colors",
+              isOwn && "border-primary/30 bg-primary/5",
+              isVoted && "border-primary ring-1 ring-primary/30",
+              isVoting && "cursor-pointer hover:bg-accent",
+              board.phase === "WRITING" && !isOwn && "blur-sm select-none"
+            )}
+            onClick={() => isVoting && handleVote(data.id)}
+          >
+            <div>
+              {data.title.split("\n").map((line, i) => (
+                <div
+                  key={i}
+                  className={line.trim() === "───" ? "text-center text-muted-foreground my-1" : ""}
+                >
+                  {line}
+                </div>
+              ))}
+            </div>
+
+            {isActions && voteCount > 0 && (
+              <div className="mt-1.5">
+                <Badge variant="secondary" className="text-xs">
+                  👍 {voteCount}
+                </Badge>
+              </div>
+            )}
+
+            {isVoting && (
+              <div className={cn(
+                "absolute top-1.5 right-2 text-xs",
+                isVoted ? "text-primary font-medium" : "text-muted-foreground"
+              )}>
+                {isVoted
+                  ? `✓ voted${board.allow_multi_vote && myVoteCount > 1 ? ` (${myVoteCount})` : ""}`
+                  : "vote"}
+              </div>
+            )}
+          </div>
+        );
+      },
+      isDraggable: isGrouping,
+    },
+  };
+
+  const shareUrl = window.location.href.split("#")[0];
+
+  return (
+    <div className="h-screen flex flex-col bg-background">
+      {/* Header */}
+      <header className="border-b bg-card px-4 py-3 flex items-center justify-between">
+        <h1 className="text-lg font-semibold">🔄 {board.name}</h1>
+        <div className="flex items-center gap-3">
+          {/* Participants */}
+          {participants.length > 0 && (
+            <TooltipProvider delayDuration={200}>
+              <div className="flex items-center gap-1.5">
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <span className="text-xs text-muted-foreground cursor-default">👥</span>
+                  </TooltipTrigger>
+                  <TooltipContent>
+                    <ul className="text-xs space-y-0.5">
+                      {participants.map((p) => (
+                        <li key={p.token}>{p.display_name}{p.token === userToken ? " (you)" : ""}</li>
+                      ))}
+                    </ul>
+                  </TooltipContent>
+                </Tooltip>
+                <div className="flex -space-x-1">
+                  {participants.map((p) => (
+                    <Tooltip key={p.token}>
+                      <TooltipTrigger asChild>
+                        <span
+                          className={cn(
+                            "inline-flex items-center justify-center size-7 rounded-full text-xs font-medium border-2 border-background cursor-default",
+                            p.token === userToken
+                              ? "bg-primary text-primary-foreground"
+                              : "bg-secondary text-secondary-foreground"
+                          )}
+                        >
+                          {p.display_name.charAt(0).toUpperCase()}
+                        </span>
+                      </TooltipTrigger>
+                      <TooltipContent>{p.display_name}</TooltipContent>
+                    </Tooltip>
+                  ))}
+                </div>
+                <span className="text-xs text-muted-foreground">{participants.length}</span>
+              </div>
+            </TooltipProvider>
+          )}
+          {isVoting && (
+            <Badge variant={votesLeft === 0 ? "secondary" : "default"}>
+              Votes left: {votesLeft}
+            </Badge>
+          )}
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => navigator.clipboard.writeText(shareUrl)}
+          >
+            📋 Copy Link
+          </Button>
+          {!connected && (
+            <Badge variant="destructive">⚠ Disconnected</Badge>
+          )}
+        </div>
+      </header>
+
+      {/* Phase Controls (board master only) */}
+      <PhaseControls send={send} slug={slug || ""} />
+
+      {/* Kanban Board */}
+      <div className="flex-1 overflow-auto p-4">
+        <Kanban
+          key={kanbanKey}
+          dataSource={dataSource}
+          configMap={configMap}
+          onCardMove={handleCardMove}
+          viewOnly={!isGrouping}
+          renderColumnHeader={(column: { id: string; title: string; totalChildrenCount: number }) => (
+            <div className="px-3 py-2.5 font-semibold text-sm border-b flex items-center justify-between">
+              <span>{column.title}</span>
+              <Badge variant="secondary" className="text-xs">
+                {column.totalChildrenCount}
+              </Badge>
+            </div>
+          )}
+          renderColumnFooter={(column: { id: string }) =>
+            board.phase === "WRITING" ? (
+              <div className="p-2">
+                {timerActive ? (
+                  <div className="flex gap-1.5">
+                    <Input
+                      value={cardInputs[column.id] || ""}
+                      onChange={(e) =>
+                        setCardInputs((prev) => ({
+                          ...prev,
+                          [column.id]: e.target.value,
+                        }))
+                      }
+                      onKeyDown={(e) =>
+                        e.key === "Enter" && handleAddCard(column.id)
+                      }
+                      placeholder="Add a card..."
+                      className="h-8 text-sm"
+                    />
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="shrink-0 h-8"
+                      onClick={() => handleAddCard(column.id)}
+                    >
+                      +
+                    </Button>
+                  </div>
+                ) : (
+                  <p className="text-xs text-muted-foreground text-center py-1">
+                    Waiting for timer to start…
+                  </p>
+                )}
+              </div>
+            ) : null
+          }
+          columnWrapperStyle={() => ({
+            background: "var(--color-muted)",
+            borderRadius: "var(--radius-lg)",
+            minWidth: 280,
+            maxWidth: 350,
+            border: "1px solid var(--color-border)",
+          })}
+          cardsGap={8}
+        />
+      </div>
+
+      {/* Actions Panel */}
+      <ActionsPanel send={send} />
+    </div>
+  );
+}

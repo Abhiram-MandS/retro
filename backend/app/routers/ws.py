@@ -1,0 +1,288 @@
+import asyncio
+import json
+from datetime import datetime, timezone
+
+from fastapi import APIRouter, Depends, WebSocket, WebSocketDisconnect
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.database import async_session
+from app.models import Phase
+from app.schemas import ActionItemOut, BoardOut, CardOut
+from app.services.board_service import (
+    add_action_item,
+    add_card,
+    add_vote,
+    change_phase,
+    finalize_votes,
+    get_board,
+    get_user_votes,
+    mask_text,
+    merge_cards,
+    remove_vote,
+    update_action_item,
+    update_card,
+    update_voting_config,
+)
+from app.ws.manager import manager
+
+router = APIRouter()
+
+# In-memory timer tasks per board slug
+_timer_tasks: dict[str, asyncio.Task] = {}
+
+
+async def _timer_loop(slug: str, seconds: int) -> None:
+    """Background coroutine that counts down and broadcasts timer updates."""
+    remaining = seconds
+    while remaining > 0:
+        await manager.broadcast(slug, {"type": "timer_update", "data": {"remaining": remaining}})
+        await asyncio.sleep(1)
+        remaining -= 1
+
+    await manager.broadcast(slug, {"type": "timer_finished", "data": {}})
+    _timer_tasks.pop(slug, None)
+
+
+async def _broadcast_participants(slug: str) -> None:
+    participants = manager.get_participants(slug)
+    await manager.broadcast(slug, {
+        "type": "participants_updated",
+        "data": {"participants": participants},
+    })
+
+
+async def _broadcast_board_state(slug: str, board, phase_only: bool = False) -> None:
+    if phase_only:
+        await manager.broadcast(slug, {
+            "type": "phase_changed",
+            "data": {"phase": board.phase.value if hasattr(board.phase, "value") else board.phase},
+        })
+    else:
+        board_data = BoardOut.model_validate(board).model_dump(mode="json")
+        await manager.broadcast(slug, {"type": "board_state", "data": board_data})
+
+
+@router.websocket("/ws/{slug}")
+async def websocket_endpoint(ws: WebSocket, slug: str, token: str = ""):
+    if not token:
+        await ws.close(code=4001, reason="Missing token")
+        return
+
+    async with async_session() as db:
+        board = await get_board(db, slug)
+    if board is None:
+        await ws.close(code=4004, reason="Board not found")
+        return
+
+    await manager.connect(slug, token, ws)
+
+    # Send initial board state
+    try:
+        async with async_session() as db:
+            board = await get_board(db, slug)
+            board_data = BoardOut.model_validate(board).model_dump(mode="json")
+
+            # Mask cards if in WRITING phase
+            if board.phase == Phase.WRITING:
+                for card in board_data["cards"]:
+                    if card["author_token"] != token and card["merged_into_id"] is None:
+                        card["text"] = mask_text(card["text"])
+
+            await ws.send_text(json.dumps({"type": "board_state", "data": board_data}))
+
+            # Send current participants
+            participants = manager.get_participants(slug)
+            await ws.send_text(json.dumps({
+                "type": "participants_updated",
+                "data": {"participants": participants},
+            }))
+
+            # Send user's votes if in VOTING phase
+            if board.phase == Phase.VOTING:
+                votes = await get_user_votes(db, board.id, token)
+                await ws.send_text(json.dumps({
+                    "type": "your_votes",
+                    "data": {"card_ids": [v.card_id for v in votes]},
+                }))
+    except WebSocketDisconnect:
+        manager.disconnect(slug, token, ws)
+        return
+
+    # Notify others about the new participant
+    await _broadcast_participants(slug)
+
+    try:
+        while True:
+            raw = await ws.receive_text()
+            msg = json.loads(raw)
+            msg_type = msg.get("type")
+            data = msg.get("data", {})
+
+            if msg_type == "set_display_name":
+                manager.set_display_name(slug, token, data.get("display_name", "Anonymous"))
+                await _broadcast_participants(slug)
+                continue
+
+            async with async_session() as db:
+                board = await get_board(db, slug)
+                if board is None:
+                    break
+
+                if msg_type == "add_card":
+                    if board.phase != Phase.WRITING or board.timer_started_at is None:
+                        continue
+                    card = await add_card(db, board.id, data["column_id"], data["text"], token)
+                    card_out = CardOut.model_validate(card).model_dump(mode="json")
+                    # Send real text to author
+                    await manager.send_to_user(slug, token, {
+                        "type": "card_added", "data": card_out,
+                    })
+                    # Send masked text to others
+                    masked_out = {**card_out, "text": mask_text(card.text)}
+                    await manager.broadcast(slug, {
+                        "type": "card_added", "data": masked_out,
+                    }, exclude_token=token)
+
+                elif msg_type == "update_card":
+                    if board.phase != Phase.WRITING:
+                        continue
+                    card = await update_card(db, data["card_id"], data["text"])
+                    if card and card.author_token == token:
+                        card_out = CardOut.model_validate(card).model_dump(mode="json")
+                        await manager.send_to_user(slug, token, {
+                            "type": "card_updated", "data": card_out,
+                        })
+                        masked_out = {**card_out, "text": mask_text(card.text)}
+                        await manager.broadcast(slug, {
+                            "type": "card_updated", "data": masked_out,
+                        }, exclude_token=token)
+
+                elif msg_type == "typing":
+                    await manager.broadcast(slug, {
+                        "type": "card_typing",
+                        "data": {"column_id": data["column_id"], "user_token": token},
+                    }, exclude_token=token)
+
+                elif msg_type == "merge_cards":
+                    if board.phase != Phase.GROUPING:
+                        continue
+                    result = await merge_cards(db, data["source_id"], data["target_id"])
+                    if result:
+                        source, target = result
+                        await manager.broadcast(slug, {
+                            "type": "cards_merged",
+                            "data": {
+                                "source_id": source.id,
+                                "target_id": target.id,
+                                "target_text": target.text,
+                            },
+                        })
+
+                elif msg_type == "vote":
+                    if board.phase != Phase.VOTING:
+                        continue
+                    error = await add_vote(db, board, data["card_id"], token)
+                    votes = await get_user_votes(db, board.id, token)
+                    await manager.send_to_user(slug, token, {
+                        "type": "your_votes",
+                        "data": {
+                            "card_ids": [v.card_id for v in votes],
+                            "error": error,
+                        },
+                    })
+
+                elif msg_type == "unvote":
+                    if board.phase != Phase.VOTING:
+                        continue
+                    await remove_vote(db, board.id, data["card_id"], token)
+                    votes = await get_user_votes(db, board.id, token)
+                    await manager.send_to_user(slug, token, {
+                        "type": "your_votes",
+                        "data": {"card_ids": [v.card_id for v in votes]},
+                    })
+
+                elif msg_type == "add_action":
+                    if board.phase != Phase.ACTIONS:
+                        continue
+                    item = await add_action_item(db, board.id, data["text"])
+                    await manager.broadcast(slug, {
+                        "type": "action_added",
+                        "data": ActionItemOut.model_validate(item).model_dump(mode="json"),
+                    })
+
+                elif msg_type == "update_action":
+                    if board.phase != Phase.ACTIONS:
+                        continue
+                    item = await update_action_item(db, data["action_id"], data["text"])
+                    if item:
+                        await manager.broadcast(slug, {
+                            "type": "action_updated",
+                            "data": ActionItemOut.model_validate(item).model_dump(mode="json"),
+                        })
+
+                # --- Board master commands ---
+                elif msg_type == "change_phase":
+                    if data.get("master_token") != board.board_master_token:
+                        continue
+                    new_phase = Phase(data["phase"])
+
+                    if new_phase == Phase.VOTING:
+                        # Apply voting config if provided
+                        cfg = data.get("voting_config", {})
+                        if cfg:
+                            await update_voting_config(
+                                db, board,
+                                cfg.get("votes_per_user", board.votes_per_user),
+                                cfg.get("allow_multi_vote", board.allow_multi_vote),
+                                cfg.get("allow_self_vote", board.allow_self_vote),
+                            )
+
+                    if new_phase == Phase.ACTIONS:
+                        cards = await finalize_votes(db, board)
+                        board = await get_board(db, slug)
+                    else:
+                        board = await change_phase(db, board, new_phase)
+                        board = await get_board(db, slug)
+
+                    # Cancel any ongoing timer
+                    if slug in _timer_tasks:
+                        _timer_tasks[slug].cancel()
+                        del _timer_tasks[slug]
+                    if board.timer_started_at is not None:
+                        board.timer_seconds = None
+                        board.timer_started_at = None
+                        await db.commit()
+                        await manager.broadcast(slug, {"type": "timer_stopped", "data": {}})
+
+                    await _broadcast_board_state(slug, board)
+
+                elif msg_type == "start_timer":
+                    if data.get("master_token") != board.board_master_token:
+                        continue
+                    seconds = data.get("seconds", 300)
+                    board.timer_seconds = seconds
+                    board.timer_started_at = datetime.now(timezone.utc)
+                    await db.commit()
+
+                    # Cancel existing timer
+                    if slug in _timer_tasks:
+                        _timer_tasks[slug].cancel()
+                    _timer_tasks[slug] = asyncio.create_task(_timer_loop(slug, seconds))
+                    await manager.broadcast(slug, {"type": "timer_started", "data": {"seconds": seconds}})
+
+                elif msg_type == "stop_timer":
+                    if data.get("master_token") != board.board_master_token:
+                        continue
+                    if slug in _timer_tasks:
+                        _timer_tasks[slug].cancel()
+                        del _timer_tasks[slug]
+                    board.timer_seconds = None
+                    board.timer_started_at = None
+                    await db.commit()
+                    await manager.broadcast(slug, {"type": "timer_stopped", "data": {}})
+
+    except WebSocketDisconnect:
+        pass
+    finally:
+        manager.disconnect(slug, token, ws)
+        await _broadcast_participants(slug)

@@ -1,0 +1,9 @@
+{$DOMAIN:retro.localhost} {
+	root * /srv/frontend
+	try_files {path} /index.html
+	file_server
+}
+
+{$API_DOMAIN:api.retro.localhost} {
+	reverse_proxy backend:8000
+}
