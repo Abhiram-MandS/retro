@@ -1,0 +1,808 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>RetroBoard — Free Real-Time Retrospective Board for Agile Teams</title>
+  <meta name="description" content="Run better retrospectives with RetroBoard — a free, real-time Kanban board. No sign-up required. Share a link, collaborate live, export to Markdown. 10 retro templates included.">
+  <meta name="keywords" content="retrospective board, retro board, agile retrospective, sprint retrospective, kanban board, free retro tool, team retrospective, scrum retrospective, online retrospective">
+  <meta name="author" content="RetroBoard">
+  <meta name="robots" content="index, follow">
+  <link rel="canonical" href="https://retro.tamas.dev/">
+
+  <!-- Open Graph -->
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="RetroBoard — Free Real-Time Retrospective Board">
+  <meta property="og:description" content="No sign-up. No cost. Just share a link and run your retro. Real-time collaboration, 10 templates, Markdown export.">
+  <meta property="og:url" content="https://retro.tamas.dev/">
+  <meta property="og:site_name" content="RetroBoard">
+
+  <!-- Twitter -->
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="RetroBoard — Free Real-Time Retrospective Board">
+  <meta name="twitter:description" content="No sign-up. No cost. Just share a link and run your retro.">
+
+  <!-- Structured Data -->
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "WebApplication",
+    "name": "RetroBoard",
+    "url": "https://retro.tamas.dev/",
+    "applicationCategory": "BusinessApplication",
+    "operatingSystem": "Any",
+    "offers": {
+      "@type": "Offer",
+      "price": "0",
+      "priceCurrency": "USD"
+    },
+    "description": "Free real-time retrospective board for agile teams. No sign-up required. 10 retro templates, live collaboration, Markdown export.",
+    "featureList": [
+      "Real-time collaboration via WebSocket",
+      "No registration required",
+      "10 built-in retro templates",
+      "Markdown export",
+      "Timer controls",
+      "Anonymous voting",
+      "Card merging and grouping"
+    ]
+  }
+  </script>
+
+  <!-- Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+
+  <style>
+    *, *::before, *::after {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    :root {
+      --bg: #fafafa;
+      --bg-card: #ffffff;
+      --text: #09090b;
+      --text-muted: #71717a;
+      --border: #e4e4e7;
+      --primary: #18181b;
+      --primary-fg: #fafafa;
+      --accent: #f4f4f5;
+      --radius: 12px;
+      --shadow: 0 1px 3px rgba(0,0,0,0.06), 0 1px 2px rgba(0,0,0,0.04);
+      --shadow-lg: 0 10px 25px rgba(0,0,0,0.08), 0 4px 10px rgba(0,0,0,0.04);
+      --gradient-start: #004225;
+      --gradient-end: #006b3f;
+    }
+
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.6;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* Navigation */
+    nav {
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      z-index: 50;
+      background: rgba(250, 250, 250, 0.8);
+      backdrop-filter: blur(12px);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .nav-inner {
+      max-width: 1200px;
+      margin: 0 auto;
+      padding: 0 24px;
+      height: 64px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .nav-logo {
+      font-size: 1.25rem;
+      font-weight: 700;
+      text-decoration: none;
+      color: var(--text);
+    }
+
+    .nav-cta {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 20px;
+      background: var(--primary);
+      color: var(--primary-fg);
+      border: none;
+      border-radius: 8px;
+      font-size: 0.875rem;
+      font-weight: 600;
+      text-decoration: none;
+      cursor: pointer;
+      transition: opacity 0.15s;
+    }
+
+    .nav-cta:hover { opacity: 0.9; }
+
+    /* Hero */
+    .hero {
+      padding: 140px 24px 80px;
+      text-align: center;
+      max-width: 900px;
+      margin: 0 auto;
+    }
+
+    .hero-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 14px;
+      background: linear-gradient(135deg, var(--gradient-start), var(--gradient-end));
+      color: white;
+      border-radius: 100px;
+      font-size: 0.8rem;
+      font-weight: 600;
+      margin-bottom: 24px;
+      letter-spacing: 0.02em;
+    }
+
+    .hero h1 {
+      font-size: clamp(2.5rem, 6vw, 4rem);
+      font-weight: 900;
+      line-height: 1.1;
+      letter-spacing: -0.03em;
+      margin-bottom: 20px;
+    }
+
+    .hero h1 .highlight {
+      background: linear-gradient(135deg, var(--gradient-start), var(--gradient-end));
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+    }
+
+    .hero p {
+      font-size: 1.2rem;
+      color: var(--text-muted);
+      max-width: 600px;
+      margin: 0 auto 36px;
+      line-height: 1.7;
+    }
+
+    .hero-actions {
+      display: flex;
+      gap: 12px;
+      justify-content: center;
+      flex-wrap: wrap;
+    }
+
+    .btn-primary {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 14px 32px;
+      background: var(--primary);
+      color: var(--primary-fg);
+      border: none;
+      border-radius: 10px;
+      font-size: 1rem;
+      font-weight: 600;
+      text-decoration: none;
+      cursor: pointer;
+      transition: all 0.15s;
+      font-family: inherit;
+    }
+
+    .btn-primary:hover { opacity: 0.9; transform: translateY(-1px); }
+
+    .btn-secondary {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 14px 32px;
+      background: var(--bg-card);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      font-size: 1rem;
+      font-weight: 600;
+      text-decoration: none;
+      cursor: pointer;
+      transition: all 0.15s;
+      font-family: inherit;
+    }
+
+    .btn-secondary:hover { background: var(--accent); }
+
+    /* Trust bar */
+    .trust-bar {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 24px;
+      margin-top: 32px;
+      flex-wrap: wrap;
+    }
+
+    .trust-item {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.85rem;
+      color: var(--text-muted);
+    }
+
+    .trust-item svg {
+      width: 16px;
+      height: 16px;
+      color: #22c55e;
+    }
+
+    /* Screenshot showcase */
+    .showcase {
+      max-width: 1100px;
+      margin: 0 auto;
+      padding: 0 24px 80px;
+    }
+
+    .showcase-img {
+      width: 100%;
+      height: auto;
+      border-radius: var(--radius);
+      border: 1px solid var(--border);
+      box-shadow: var(--shadow-lg);
+    }
+
+    /* Section */
+    .section {
+      padding: 80px 24px;
+      max-width: 1200px;
+      margin: 0 auto;
+    }
+
+    .section-header {
+      text-align: center;
+      margin-bottom: 56px;
+    }
+
+    .section-label {
+      font-size: 0.8rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--gradient-start);
+      margin-bottom: 12px;
+    }
+
+    .section-title {
+      font-size: clamp(1.75rem, 4vw, 2.5rem);
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      margin-bottom: 16px;
+    }
+
+    .section-subtitle {
+      font-size: 1.1rem;
+      color: var(--text-muted);
+      max-width: 600px;
+      margin: 0 auto;
+    }
+
+    /* How it works */
+    .steps {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+      gap: 32px;
+    }
+
+    .step {
+      position: relative;
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 32px 24px;
+      box-shadow: var(--shadow);
+      transition: box-shadow 0.2s, transform 0.2s;
+    }
+
+    .step:hover {
+      box-shadow: var(--shadow-lg);
+      transform: translateY(-2px);
+    }
+
+    .step-number {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 36px;
+      height: 36px;
+      border-radius: 10px;
+      background: linear-gradient(135deg, var(--gradient-start), var(--gradient-end));
+      color: white;
+      font-size: 0.875rem;
+      font-weight: 700;
+      margin-bottom: 16px;
+    }
+
+    .step h3 {
+      font-size: 1.1rem;
+      font-weight: 700;
+      margin-bottom: 8px;
+    }
+
+    .step p {
+      font-size: 0.925rem;
+      color: var(--text-muted);
+      line-height: 1.6;
+    }
+
+    /* Features grid */
+    .features {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+      gap: 24px;
+    }
+
+    .feature-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 28px;
+      box-shadow: var(--shadow);
+      transition: box-shadow 0.2s, transform 0.2s;
+    }
+
+    .feature-card:hover {
+      box-shadow: var(--shadow-lg);
+      transform: translateY(-2px);
+    }
+
+    .feature-icon {
+      font-size: 1.75rem;
+      margin-bottom: 14px;
+    }
+
+    .feature-card h3 {
+      font-size: 1.05rem;
+      font-weight: 700;
+      margin-bottom: 8px;
+    }
+
+    .feature-card p {
+      font-size: 0.9rem;
+      color: var(--text-muted);
+      line-height: 1.6;
+    }
+
+    /* Phase showcase */
+    .phases {
+      display: grid;
+      gap: 64px;
+    }
+
+    .phase-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 48px;
+      align-items: center;
+    }
+
+    .phase-row:nth-child(even) { direction: rtl; }
+    .phase-row:nth-child(even) > * { direction: ltr; }
+
+    .phase-text .phase-label {
+      display: inline-block;
+      padding: 4px 12px;
+      background: var(--accent);
+      border-radius: 6px;
+      font-size: 0.75rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--text-muted);
+      margin-bottom: 16px;
+    }
+
+    .phase-text h3 {
+      font-size: 1.5rem;
+      font-weight: 800;
+      margin-bottom: 12px;
+      letter-spacing: -0.01em;
+    }
+
+    .phase-text p {
+      font-size: 1rem;
+      color: var(--text-muted);
+      line-height: 1.7;
+    }
+
+    .phase-img {
+      width: 100%;
+      height: auto;
+      border-radius: var(--radius);
+      border: 1px solid var(--border);
+      box-shadow: var(--shadow-lg);
+    }
+
+    /* Templates */
+    .templates-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+      gap: 12px;
+      max-width: 900px;
+      margin: 0 auto;
+    }
+
+    .template-tag {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 14px 16px;
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      font-size: 0.9rem;
+      font-weight: 500;
+      text-align: center;
+      transition: all 0.15s;
+    }
+
+    .template-tag:hover {
+      border-color: var(--gradient-start);
+      box-shadow: 0 0 0 3px rgba(0, 66, 37, 0.1);
+      transform: translateY(-1px);
+    }
+
+    /* CTA section */
+    .cta-section {
+      background: linear-gradient(135deg, var(--gradient-start), var(--gradient-end));
+      border-radius: 20px;
+      padding: 64px 40px;
+      text-align: center;
+      color: white;
+      max-width: 900px;
+      margin: 0 auto 80px;
+    }
+
+    .cta-section h2 {
+      font-size: clamp(1.5rem, 3.5vw, 2.25rem);
+      font-weight: 800;
+      margin-bottom: 16px;
+      letter-spacing: -0.02em;
+    }
+
+    .cta-section p {
+      font-size: 1.1rem;
+      opacity: 0.9;
+      margin-bottom: 32px;
+      max-width: 500px;
+      margin-left: auto;
+      margin-right: auto;
+    }
+
+    .btn-white {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 14px 36px;
+      background: white;
+      color: var(--gradient-start);
+      border: none;
+      border-radius: 10px;
+      font-size: 1rem;
+      font-weight: 700;
+      text-decoration: none;
+      cursor: pointer;
+      transition: all 0.15s;
+      font-family: inherit;
+    }
+
+    .btn-white:hover { transform: translateY(-1px); box-shadow: 0 4px 12px rgba(0,0,0,0.15); }
+
+    /* Footer */
+    footer {
+      border-top: 1px solid var(--border);
+      padding: 32px 24px;
+      text-align: center;
+    }
+
+    footer p {
+      font-size: 0.85rem;
+      color: var(--text-muted);
+    }
+
+    footer a {
+      color: var(--text-muted);
+      text-decoration: underline;
+      text-underline-offset: 2px;
+    }
+
+    footer a:hover { color: var(--text); }
+
+    /* Responsive */
+    @media (max-width: 768px) {
+      .phase-row {
+        grid-template-columns: 1fr;
+        gap: 24px;
+      }
+      .phase-row:nth-child(even) { direction: ltr; }
+
+      .features {
+        grid-template-columns: 1fr;
+      }
+
+      .cta-section {
+        margin-left: 24px;
+        margin-right: 24px;
+        padding: 48px 24px;
+      }
+    }
+
+    /* Animations */
+    .fade-up {
+      opacity: 0;
+      transform: translateY(24px);
+      transition: opacity 0.6s ease, transform 0.6s ease;
+    }
+
+    .fade-up.visible {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Navigation -->
+  <nav>
+    <div class="nav-inner">
+      <a href="/" class="nav-logo">🔄 RetroBoard</a>
+      <a href="https://app.retro.tamas.dev/" class="nav-cta">
+        Start Free Retro →
+      </a>
+    </div>
+  </nav>
+
+  <!-- Hero -->
+  <section class="hero">
+    <div class="hero-badge">✨ 100% Free — No Sign-up Required</div>
+    <h1>
+      Run better retros.<br>
+      <span class="highlight">Together, in real-time.</span>
+    </h1>
+    <p>
+      The simplest way to run a retrospective. Create a board, share the link,
+      and collaborate live with your team. No accounts, no paywall, no friction.
+    </p>
+    <div class="hero-actions">
+      <a href="https://app.retro.tamas.dev/" class="btn-primary">
+        Create a Board — It's Free →
+      </a>
+      <a href="#how-it-works" class="btn-secondary">
+        See How It Works
+      </a>
+    </div>
+    <div class="trust-bar">
+      <span class="trust-item">
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path d="M9 12.75L11.25 15 15 9.75M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+        No registration
+      </span>
+      <span class="trust-item">
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path d="M9 12.75L11.25 15 15 9.75M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+        Free forever
+      </span>
+      <span class="trust-item">
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path d="M9 12.75L11.25 15 15 9.75M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+        Real-time sync
+      </span>
+      <span class="trust-item">
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path d="M9 12.75L11.25 15 15 9.75M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+        Markdown export
+      </span>
+    </div>
+  </section>
+
+  <!-- Showcase screenshot -->
+  <div class="showcase fade-up">
+    <img src="screenshots/actions-phase.png" alt="RetroBoard showing a completed retrospective with voted cards and action items" class="showcase-img" loading="eager">
+  </div>
+
+  <!-- How it Works -->
+  <section class="section" id="how-it-works">
+    <div class="section-header fade-up">
+      <div class="section-label">How It Works</div>
+      <h2 class="section-title">From blank board to action items in minutes</h2>
+      <p class="section-subtitle">No setup. No onboarding. Just a structured flow that guides your team through the retro ceremony.</p>
+    </div>
+    <div class="steps fade-up">
+      <div class="step">
+        <div class="step-number">1</div>
+        <h3>Create & Share</h3>
+        <p>Pick a template, name your board, and share the unique link. Your team joins instantly — no accounts needed.</p>
+      </div>
+      <div class="step">
+        <div class="step-number">2</div>
+        <h3>Write Cards</h3>
+        <p>Everyone writes their thoughts privately. Cards appear blurred to others until the facilitator reveals them.</p>
+      </div>
+      <div class="step">
+        <div class="step-number">3</div>
+        <h3>Group & Discuss</h3>
+        <p>Drag cards together to merge related topics. Have focused conversations around grouped themes.</p>
+      </div>
+      <div class="step">
+        <div class="step-number">4</div>
+        <h3>Vote & Act</h3>
+        <p>Vote on what matters most. Cards sort by priority automatically. Capture action items and export everything.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- Phase Showcase -->
+  <section class="section">
+    <div class="section-header fade-up">
+      <div class="section-label">The Ceremony</div>
+      <h2 class="section-title">Every phase, beautifully handled</h2>
+      <p class="section-subtitle">A guided workflow that keeps your retrospective focused and productive.</p>
+    </div>
+    <div class="phases">
+      <div class="phase-row fade-up">
+        <div class="phase-text">
+          <span class="phase-label">Phase 1</span>
+          <h3>Write freely, think privately</h3>
+          <p>
+            Your team writes cards simultaneously. Each card is masked from other
+            participants — they see that you're writing, but not what. This encourages
+            honest, unbiased feedback without groupthink. The facilitator controls
+            the timer so everyone stays in sync.
+          </p>
+        </div>
+        <img src="screenshots/writing-phase.png" alt="Writing phase showing cards being added with timer running" class="phase-img" loading="lazy">
+      </div>
+
+      <div class="phase-row fade-up">
+        <div class="phase-text">
+          <span class="phase-label">Phase 2</span>
+          <h3>Reveal, group, and find patterns</h3>
+          <p>
+            All cards are revealed at once. Drag related cards onto each other to merge
+            them into themes. The board updates in real-time for everyone, so you can
+            collaborate on grouping as a team. Configure voting rules before moving on.
+          </p>
+        </div>
+        <img src="screenshots/grouping-phase.png" alt="Grouping phase showing revealed cards with voting configuration" class="phase-img" loading="lazy">
+      </div>
+
+      <div class="phase-row fade-up">
+        <div class="phase-text">
+          <span class="phase-label">Phase 3</span>
+          <h3>Vote on what matters</h3>
+          <p>
+            Each team member gets a set number of votes. Click cards to vote — your
+            votes are private until the round ends. Multi-vote and self-vote rules
+            are configurable. A countdown timer keeps the pace.
+          </p>
+        </div>
+        <img src="screenshots/voting-phase.png" alt="Voting phase showing vote indicators and remaining votes counter" class="phase-img" loading="lazy">
+      </div>
+
+      <div class="phase-row fade-up">
+        <div class="phase-text">
+          <span class="phase-label">Phase 4</span>
+          <h3>Capture actions, export results</h3>
+          <p>
+            Cards are sorted by vote count so the team focuses on what matters.
+            Add action items collaboratively in real-time. When you're done, export
+            the entire board — participants, cards, votes, and actions — as a
+            clean Markdown file ready for your wiki or issue tracker.
+          </p>
+        </div>
+        <img src="screenshots/actions-phase.png" alt="Actions phase showing sorted cards with vote counts and action items" class="phase-img" loading="lazy">
+      </div>
+    </div>
+  </section>
+
+  <!-- Templates -->
+  <section class="section">
+    <div class="section-header fade-up">
+      <div class="section-label">Templates</div>
+      <h2 class="section-title">10 retro formats, ready to go</h2>
+      <p class="section-subtitle">Choose a format that fits your team. Every template is fully customisable — add, remove, or rename columns.</p>
+    </div>
+    <div class="templates-grid fade-up">
+      <div class="template-tag">🩷 4Ls</div>
+      <div class="template-tag">😠 Mad, Sad, Glad</div>
+      <div class="template-tag">🚦 Start, Stop, Continue</div>
+      <div class="template-tag">⚖️ KALM</div>
+      <div class="template-tag">✅ Went Well / To Improve</div>
+      <div class="template-tag">⛵ Sailboat</div>
+      <div class="template-tag">⭐ Starfish</div>
+      <div class="template-tag">🌹 Rose, Thorn, Bud</div>
+      <div class="template-tag">☕ Lean Coffee</div>
+      <div class="template-tag">🔄 DAKI</div>
+    </div>
+  </section>
+
+  <!-- Features -->
+  <section class="section">
+    <div class="section-header fade-up">
+      <div class="section-label">Features</div>
+      <h2 class="section-title">Everything your retro needs. Nothing it doesn't.</h2>
+      <p class="section-subtitle">Built for teams who want a focused, distraction-free retrospective experience.</p>
+    </div>
+    <div class="features fade-up">
+      <div class="feature-card">
+        <div class="feature-icon">🔗</div>
+        <h3>Share a link, that's it</h3>
+        <p>No sign-up, no invites, no permissions. Anyone with the link joins instantly. Your team is collaborating in seconds.</p>
+      </div>
+      <div class="feature-card">
+        <div class="feature-icon">⚡</div>
+        <h3>Real-time everything</h3>
+        <p>Cards, votes, timers, participants — every change syncs live via WebSocket. Everyone always sees the same board.</p>
+      </div>
+      <div class="feature-card">
+        <div class="feature-icon">👻</div>
+        <h3>Anonymous by design</h3>
+        <p>Card text is masked during writing. Votes are private. This encourages honest, unfiltered feedback from everyone.</p>
+      </div>
+      <div class="feature-card">
+        <div class="feature-icon">📥</div>
+        <h3>Export to Markdown</h3>
+        <p>One click downloads your entire retro — participants, cards, votes, and actions — as a clean .md file for your wiki.</p>
+      </div>
+      <div class="feature-card">
+        <div class="feature-icon">⏱️</div>
+        <h3>Built-in timer</h3>
+        <p>Keep your retro on pace. The facilitator sets timers for writing and voting. Everyone sees the countdown live.</p>
+      </div>
+      <div class="feature-card">
+        <div class="feature-icon">💰</div>
+        <h3>Free. Actually free.</h3>
+        <p>No trial. No "upgrade to unlock." No credit card. RetroBoard is free to use with no limits. Period.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- Final CTA -->
+  <section class="section">
+    <div class="cta-section fade-up">
+      <h2>Your next retro starts here</h2>
+      <p>Create a board in 10 seconds. Share the link. Run a better retrospective.</p>
+      <a href="https://app.retro.tamas.dev/" class="btn-white">
+        Start Your Free Retro →
+      </a>
+    </div>
+  </section>
+
+  <!-- Footer -->
+  <footer>
+    <p>
+      Built with ♥ using FastAPI, React & WebSockets.
+      <a href="https://github.com" target="_blank" rel="noopener">Open Source</a> · Free Forever
+    </p>
+  </footer>
+
+  <!-- Scroll animation -->
+  <script>
+    const observer = new IntersectionObserver((entries) => {
+      entries.forEach(entry => {
+        if (entry.isIntersecting) {
+          entry.target.classList.add('visible');
+        }
+      });
+    }, { threshold: 0.1, rootMargin: '0px 0px -40px 0px' });
+
+    document.querySelectorAll('.fade-up').forEach(el => observer.observe(el));
+  </script>
+
+</body>
+</html>
