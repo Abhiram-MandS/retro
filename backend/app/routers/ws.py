@@ -13,6 +13,7 @@ from app.services.board_service import (
     add_card,
     add_vote,
     change_phase,
+    clear_user_votes,
     finalize_votes,
     get_board,
     get_user_votes,
@@ -199,6 +200,15 @@ async def websocket_endpoint(ws: WebSocket, slug: str, token: str = ""):
                     await manager.send_to_user(slug, token, {
                         "type": "your_votes",
                         "data": {"card_ids": [v.card_id for v in votes]},
+                    })
+
+                elif msg_type == "clear_votes":
+                    if board.phase != Phase.VOTING:
+                        continue
+                    await clear_user_votes(db, board.id, token)
+                    await manager.send_to_user(slug, token, {
+                        "type": "your_votes",
+                        "data": {"card_ids": []},
                     })
 
                 elif msg_type == "add_action":

@@ -194,6 +194,16 @@ async def remove_vote(
     return True
 
 
+async def clear_user_votes(
+    db: AsyncSession, board_id: str, user_token: str
+) -> None:
+    stmt = select(Vote).where(Vote.board_id == board_id, Vote.user_token == user_token)
+    result = await db.execute(stmt)
+    for vote in result.scalars().all():
+        await db.delete(vote)
+    await db.commit()
+
+
 async def get_user_votes(db: AsyncSession, board_id: str, user_token: str) -> list[Vote]:
     stmt = select(Vote).where(Vote.board_id == board_id, Vote.user_token == user_token)
     result = await db.execute(stmt)

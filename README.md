@@ -2,6 +2,61 @@
 
 Real-time, multi-user online retrospective board with a Kanban-style UI.
 
+## Features
+
+### Board Creation
+- **10 retro format templates** — Pre-configured templates including 4Ls, Mad/Sad/Glad, Start/Stop/Continue, Sailboat, Starfish, Rose/Thorn/Bud, KALM, DAKI, Lean Coffee, and Went Well/To Improve/Action Items
+- Default board name auto-populated as `DD/MM/YYYY - Retro`
+- Customisable columns — add, remove, or rename after selecting a template
+- **Recent boards** — past sessions saved in localStorage for quick re-access
+
+### Participants & Identity
+- **Display name prompt** on join — prepopulated from localStorage
+- **Live participant indicators** in header with avatar initials
+- Tooltips on avatars showing display names; tooltip on 👥 icon lists all participants
+- No authentication required — boards accessed via unique shareable links
+- Each browser generates a random UUID token stored in localStorage
+
+### Phase 1: Writing
+- Cards added to any column via a **5-line textarea** input
+- Card text masked/blurred for other users (X/x character pattern preserving shape)
+- **Timer-gated** — card writing disabled until board master starts the timer
+- **Editable cards** — click your own card to edit inline (Enter to save, Escape to cancel)
+- Own cards highlighted with a subtle border (writing phase only)
+- Timer countdown visible to all participants
+- Timer expiry does **not** auto-transition — board master controls phase advancement
+- "Start Grouping" button disabled until timer has been started
+
+### Phase 2: Grouping
+- All cards revealed with uniform styling (no ownership highlighting)
+- Drag cards onto each other to merge — destination card stays locked in place
+- Merged card text shown with centered `───` separator between entries
+- **Voting configuration** prompted during grouping: votes per user, multi-vote toggle, self-vote toggle, and voting timer (default 60s)
+- No timer in this phase
+
+### Phase 3: Voting
+- Voting timer auto-starts when entering the phase
+- Each user sees vote count badge and remaining votes
+- Private voting — users only see their own votes
+- Vote indicator shows `✓ voted (N)` when multi-vote enabled
+- **Clear votes button** — available when multi-vote enabled, resets all user's votes
+- Simplified controls — only "Finish Voting" button and running timer shown (no timer config)
+
+### Phase 4: Actions
+- Cards sorted by vote count with 👍 badge
+- Collaborative action items section
+- **Markdown export** — downloads `.md` file with:
+  - Participants list
+  - Board table (columns as headers, cards sorted by votes)
+  - Action items as bullet list
+
+### General UX
+- **Copy link button** with "✓ Link Copied!" feedback
+- **New Board button** with confirmation dialog before leaving current session
+- Real-time WebSocket sync — phase, timer, cards, votes all update live
+- Disconnection indicator badge
+- Timer cancellation on phase transitions
+
 ## Architecture
 
 ```
@@ -28,13 +83,6 @@ Real-time, multi-user online retrospective board with a Kanban-style UI.
 | Database | SQLite (WAL mode)                                       |
 | Proxy    | Caddy (auto-TLS, static files, API reverse proxy)       |
 | DevOps   | Docker Compose, Makefile, uv (Python), npm (Node)       |
-
-## Retro Ceremony Phases
-
-1. **Writing** — Everyone adds cards to columns. Cards are blurred/masked for other users. Board master can set a timer.
-2. **Grouping** — Cards are revealed. Drag cards onto each other to merge related items.
-3. **Voting** — Each user gets a configurable number of votes. Votes are private until voting ends. Board master configures multi-vote and self-vote rules.
-4. **Actions** — Cards sorted by votes. Collaborative action items section for takeaways.
 
 ## Quick Start
 
@@ -95,10 +143,11 @@ This starts the Vite dev server on **http://localhost:5173** with hot module rep
 
 Visit **http://localhost:5173** in your browser.
 
-1. Enter a board name and customise columns (defaults: Loved, Learned, Lacked, Longed For)
+1. Choose a retro template (defaults to 4Ls) and customise columns if needed
 2. Click **Create Board** — you'll be redirected to the board with a unique URL
-3. Share the URL with others — they can join without authentication
-4. As the board creator, you'll see the **Phase Controls** toolbar to manage the ceremony
+3. Enter your display name to join
+4. Share the URL with others — they can join without authentication
+5. As the board creator, you'll see the **Phase Controls** toolbar to manage the ceremony
 
 ### Running tests
 
@@ -135,6 +184,7 @@ retroboard/
 │   │   ├── main.py    ← FastAPI app entry point
 │   │   ├── models.py  ← SQLAlchemy ORM models
 │   │   ├── routers/   ← REST + WebSocket endpoints
+│   │   ├── ws/        ← WebSocket connection manager
 │   │   └── services/  ← Business logic
 │   └── tests/         ← pytest integration tests
 ├── frontend/          ← React/TypeScript (Vite + shadcn/ui)
@@ -142,6 +192,8 @@ retroboard/
 │   │   ├── components/    ← App components + shadcn ui/
 │   │   ├── hooks/         ← useWebSocket
 │   │   ├── store/         ← Zustand state management
+│   │   ├── types/         ← TypeScript interfaces
+│   │   ├── utils/         ← Helpers (localStorage, display names, sessions)
 │   │   └── lib/utils.ts   ← shadcn cn() utility
 │   └── vite.config.ts     ← Dev proxy config
 ├── Makefile           ← All dev/build/deploy commands
@@ -189,14 +241,17 @@ make docker-up
 Connect: `ws://host/ws/{slug}?token={user_token}`
 
 **Client → Server:**
-- `add_card` — Add card to column (WRITING phase)
-- `update_card` — Edit card text (WRITING phase)
+- `add_card` — Add card to column (WRITING phase, requires active timer)
+- `update_card` — Edit own card text (WRITING phase)
 - `typing` — Typing indicator
 - `merge_cards` — Merge two cards (GROUPING phase)
 - `vote` / `unvote` — Cast/remove vote (VOTING phase)
+- `clear_votes` — Remove all user's votes (VOTING phase)
 - `add_action` / `update_action` — Manage action items (ACTIONS phase)
 - `change_phase` — Transition phase (master only)
 - `start_timer` / `stop_timer` — Timer control (master only)
+- `set_display_name` — Set user's display name
+- `configure_voting` — Set voting rules (master only, GROUPING phase)
 
 **Server → Client:**
 - `board_state` — Full board snapshot
@@ -204,12 +259,9 @@ Connect: `ws://host/ws/{slug}?token={user_token}`
 - `cards_merged` — Merge result
 - `phase_changed` — Phase transition
 - `your_votes` — User's own votes
-- `timer_update` / `timer_finished` / `timer_stopped` — Timer events
+- `timer_update` / `timer_finished` / `timer_stopped` / `timer_started` — Timer events
 - `action_added` / `action_updated` — Action item changes
-
-## User Identity
-
-No authentication. Each browser generates a random UUID token stored in `localStorage`. The board creator receives a `master_token` that authorizes phase transitions and timer control.
+- `participants_updated` — Live participant list
 
 ## License
 

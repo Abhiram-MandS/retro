@@ -44,7 +44,13 @@ const toColumns = (names: string[]) =>
 
 export default function CreateBoard() {
   const navigate = useNavigate();
-  const [name, setName] = useState("");
+  const defaultName = (() => {
+    const d = new Date();
+    const dd = String(d.getDate()).padStart(2, "0");
+    const mm = String(d.getMonth() + 1).padStart(2, "0");
+    return `${dd}/${mm}/${d.getFullYear()} - Retro`;
+  })();
+  const [name, setName] = useState(defaultName);
   const [selectedTemplate, setSelectedTemplate] = useState("0");
   const [columns, setColumns] = useState(toColumns(RETRO_TEMPLATES[0].columns));
   const [loading, setLoading] = useState(false);

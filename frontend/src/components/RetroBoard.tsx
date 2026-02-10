@@ -1,4 +1,4 @@
-import { useParams } from "react-router-dom";
+import { useParams, useNavigate } from "react-router-dom";
 import { useMemo, useState, useEffect } from "react";
 import { Kanban } from "react-kanban-kit";
 import type { BoardData as KanbanBoardData } from "react-kanban-kit";
@@ -8,14 +8,27 @@ import { useWebSocket } from "@/hooks/useWebSocket";
 import { getUserToken, getDisplayName, setDisplayName as saveDisplayName, saveSession } from "@/utils/helpers";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog";
 import PhaseControls from "./PhaseControls";
 import ActionsPanel from "./ActionsPanel";
 
 export default function RetroBoard() {
   const { slug } = useParams<{ slug: string }>();
+  const navigate = useNavigate();
   const userToken = useMemo(() => getUserToken(), []);
   const [displayName, setDisplayNameState] = useState<string | null>(null);
   const [nameInput, setNameInput] = useState(() => getDisplayName() || "");
@@ -30,6 +43,9 @@ export default function RetroBoard() {
   const [kanbanKey, setKanbanKey] = useState(0);
 
   const [cardInputs, setCardInputs] = useState<Record<string, string>>({});
+  const [editingCardId, setEditingCardId] = useState<string | null>(null);
+  const [editingCardText, setEditingCardText] = useState("");
+  const [linkCopied, setLinkCopied] = useState(false);
 
   // Save session to localStorage for quick re-access
   useEffect(() => {
@@ -189,28 +205,68 @@ export default function RetroBoard() {
         const voteCount = data.content?.vote_count || 0;
         const myVoteCount = myVotes.filter((id) => id === data.id).length;
         const isVoted = myVoteCount > 0;
+        const isEditing = editingCardId === data.id;
+
+        const startEditing = (e: React.MouseEvent) => {
+          if (!isOwn || board.phase !== "WRITING") return;
+          e.stopPropagation();
+          setEditingCardId(data.id);
+          setEditingCardText(data.title);
+        };
+
+        const saveEdit = () => {
+          const trimmed = editingCardText.trim();
+          if (trimmed && trimmed !== data.title) {
+            send("update_card", { card_id: data.id, text: trimmed });
+          }
+          setEditingCardId(null);
+          setEditingCardText("");
+        };
 
         return (
           <div
             className={cn(
               "rounded-lg border bg-card p-3 text-sm shadow-sm transition-colors",
-              isOwn && "border-primary/30 bg-primary/5",
-              isVoted && "border-primary ring-1 ring-primary/30",
+              isOwn && board.phase === "WRITING" && "border-primary/30 bg-primary/5",
+              isVoted && isVoting && "border-primary ring-1 ring-primary/30",
               isVoting && "cursor-pointer hover:bg-accent",
-              board.phase === "WRITING" && !isOwn && "blur-sm select-none"
+              board.phase === "WRITING" && !isOwn && "blur-sm select-none",
+              board.phase === "WRITING" && isOwn && "cursor-text"
             )}
-            onClick={() => isVoting && handleVote(data.id)}
+            onClick={(e) => isVoting ? handleVote(data.id) : startEditing(e)}
           >
-            <div>
-              {data.title.split("\n").map((line, i) => (
-                <div
-                  key={i}
-                  className={line.trim() === "───" ? "text-center text-muted-foreground my-1" : ""}
-                >
-                  {line}
-                </div>
-              ))}
-            </div>
+            {isEditing ? (
+              <Textarea
+                value={editingCardText}
+                onChange={(e) => setEditingCardText(e.target.value)}
+                onBlur={saveEdit}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && !e.shiftKey) {
+                    e.preventDefault();
+                    saveEdit();
+                  }
+                  if (e.key === "Escape") {
+                    setEditingCardId(null);
+                    setEditingCardText("");
+                  }
+                }}
+                rows={3}
+                className="text-sm resize-none -m-1"
+                autoFocus
+                onClick={(e) => e.stopPropagation()}
+              />
+            ) : (
+              <div>
+                {data.title.split("\n").map((line, i) => (
+                  <div
+                    key={i}
+                    className={line.trim() === "───" ? "text-center text-muted-foreground my-1" : ""}
+                  >
+                    {line}
+                  </div>
+                ))}
+              </div>
+            )}
 
             {isActions && voteCount > 0 && (
               <div className="mt-1.5">
@@ -289,13 +345,47 @@ export default function RetroBoard() {
               Votes left: {votesLeft}
             </Badge>
           )}
+          {isVoting && board.allow_multi_vote && votesUsed > 0 && (
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => send("clear_votes", {})}
+            >
+              ↺ Clear Votes
+            </Button>
+          )}
           <Button
             variant="outline"
             size="sm"
-            onClick={() => navigator.clipboard.writeText(shareUrl)}
+            onClick={() => {
+              navigator.clipboard.writeText(shareUrl);
+              setLinkCopied(true);
+              setTimeout(() => setLinkCopied(false), 2000);
+            }}
           >
-            📋 Copy Link
+            {linkCopied ? "✓ Link Copied!" : "📋 Copy Link"}
           </Button>
+          <AlertDialog>
+            <AlertDialogTrigger asChild>
+              <Button variant="outline" size="sm">
+                + New Board
+              </Button>
+            </AlertDialogTrigger>
+            <AlertDialogContent>
+              <AlertDialogHeader>
+                <AlertDialogTitle>Start a new board?</AlertDialogTitle>
+                <AlertDialogDescription>
+                  You will leave the current retro session. You can always rejoin using the board link.
+                </AlertDialogDescription>
+              </AlertDialogHeader>
+              <AlertDialogFooter>
+                <AlertDialogCancel>Cancel</AlertDialogCancel>
+                <AlertDialogAction onClick={() => navigate("/")}>
+                  Start New Board
+                </AlertDialogAction>
+              </AlertDialogFooter>
+            </AlertDialogContent>
+          </AlertDialog>
           {!connected && (
             <Badge variant="destructive">⚠ Disconnected</Badge>
           )}
@@ -325,8 +415,8 @@ export default function RetroBoard() {
             board.phase === "WRITING" ? (
               <div className="p-2">
                 {timerActive ? (
-                  <div className="flex gap-1.5">
-                    <Input
+                  <div className="flex flex-col gap-1.5">
+                    <Textarea
                       value={cardInputs[column.id] || ""}
                       onChange={(e) =>
                         setCardInputs((prev) => ({
@@ -334,11 +424,15 @@ export default function RetroBoard() {
                           [column.id]: e.target.value,
                         }))
                       }
-                      onKeyDown={(e) =>
-                        e.key === "Enter" && handleAddCard(column.id)
-                      }
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter" && !e.shiftKey) {
+                          e.preventDefault();
+                          handleAddCard(column.id);
+                        }
+                      }}
                       placeholder="Add a card..."
-                      className="h-8 text-sm"
+                      rows={5}
+                      className="text-sm resize-none"
                     />
                     <Button
                       variant="outline"
@@ -346,7 +440,7 @@ export default function RetroBoard() {
                       className="shrink-0 h-8"
                       onClick={() => handleAddCard(column.id)}
                     >
-                      +
+                      + Add Card
                     </Button>
                   </div>
                 ) : (
