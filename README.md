@@ -60,19 +60,11 @@ Real-time, multi-user online retrospective board with a Kanban-style UI.
 ## Architecture
 
 ```
-┌─────────────────────────────────────────────────────────┐
-│  Caddy (Reverse Proxy)                                  │
-│  ┌─────────────────────┐  ┌───────────────────────────┐ │
-│  │ retro.example.com   │  │ api.retro.example.com     │ │
-│  │ (Static SPA files)  │  │ (Proxy → uvicorn:8000)    │ │
-│  └─────────────────────┘  └───────────────────────────┘ │
-└─────────────────────────────────────────────────────────┘
-                                    │
-                         ┌──────────┴──────────┐
-                         │  FastAPI + Uvicorn  │
-                         │  WebSocket + REST   │
-                         │  SQLite (aiosqlite) │
-                         └─────────────────────┘
+┌──────────────────────┐     ┌──────────────────────┐
+│  Frontend (Vite)     │     │  Backend (uvicorn)    │
+│  Static SPA files    │────▶│  FastAPI + WebSocket  │
+│  localhost:5173       │     │  SQLite (aiosqlite)   │
+└──────────────────────┘     └──────────────────────┘
 ```
 
 | Layer    | Technology                                              |
@@ -81,8 +73,7 @@ Real-time, multi-user online retrospective board with a Kanban-style UI.
 | Backend  | Python 3.12, FastAPI, SQLAlchemy (async), aiosqlite     |
 | Realtime | WebSockets (native FastAPI)                             |
 | Database | SQLite (WAL mode)                                       |
-| Proxy    | Caddy (auto-TLS, static files, API reverse proxy)       |
-| DevOps   | Docker Compose, Makefile, uv (Python), npm (Node)       |
+| DevOps   | Makefile, uv (Python), npm (Node)                       |
 
 ## Quick Start
 
@@ -90,7 +81,6 @@ Real-time, multi-user online retrospective board with a Kanban-style UI.
 
 - Python 3.12+ with [uv](https://docs.astral.sh/uv/)
 - Node.js 18+
-- Docker & Docker Compose (for production)
 
 ## Set up for local development
 
@@ -162,17 +152,15 @@ make lint
 ### Useful make targets
 
 ```
-make help          # Show all targets
-make setup         # Install all dependencies
-make dev-backend   # Start backend dev server (port 8000)
-make dev-frontend  # Start frontend dev server (port 5173)
-make test          # Run backend tests (pytest)
-make lint          # Lint backend (ruff) + frontend (eslint)
-make build         # Build everything for production
-make docker-build  # Build Docker images
-make docker-up     # Start production stack (Caddy + backend)
-make docker-down   # Stop production stack
-make clean         # Remove build artifacts and node_modules
+make help            # Show all targets
+make setup           # Install all dependencies
+make dev-backend     # Start backend dev server (port 8000)
+make dev-frontend    # Start frontend dev server (port 5173)
+make test            # Run backend tests (pytest)
+make lint            # Lint backend (ruff) + frontend (eslint)
+make build           # Build everything for production
+make start-backend   # Start backend in production mode
+make clean           # Remove build artifacts and node_modules
 ```
 
 ### Project layout for development
@@ -197,8 +185,7 @@ retroboard/
 │   │   └── lib/utils.ts   ← shadcn cn() utility
 │   └── vite.config.ts     ← Dev proxy config
 ├── Makefile           ← All dev/build/deploy commands
-├── docker-compose.yml ← Production deployment
-└── Caddyfile          ← Reverse proxy config
+└── .env.example       ← Environment variable template
 ```
 
 ### Tech stack reference
@@ -214,16 +201,17 @@ retroboard/
 | State      | Zustand          | Lightweight React state management       |
 | Realtime   | WebSockets       | Native FastAPI WS for live updates       |
 
-### Production (Docker)
+### Production
 
 ```bash
-# Configure
-cp .env.example .env
-# Edit .env with your domain and secrets
+# Build everything
+make build
 
-# Build and run
-make docker-build
-make docker-up
+# Start backend
+make start-backend
+
+# Frontend is built to frontend/dist/ — serve with any static file server
+npx serve frontend/dist -l 3000
 ```
 
 ## API Reference

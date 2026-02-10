@@ -1,4 +1,4 @@
-.PHONY: help dev-backend dev-frontend dev build test lint docker-build docker-up docker-down clean
+.PHONY: help dev-backend dev-frontend dev build test lint clean setup
 
 help: ## Show this help
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | sort | \
@@ -27,6 +27,15 @@ build-frontend: ## Build frontend static files
 
 build: build-backend build-frontend ## Build everything
 
+# ---- Production ----
+
+start-backend: build-backend ## Start backend in production mode
+	cd backend && uv run uvicorn app.main:app --host 0.0.0.0 --port 8000
+
+start-frontend: build-frontend ## Serve frontend (use any static file server)
+	@echo "Frontend built to frontend/dist/"
+	@echo "Serve with: npx serve frontend/dist -l 3000"
+
 # ---- Test ----
 
 test-backend: ## Run backend tests
@@ -43,20 +52,6 @@ lint-frontend: ## Lint frontend code
 	cd frontend && npm run lint
 
 lint: lint-backend lint-frontend ## Lint everything
-
-# ---- Docker ----
-
-docker-build: ## Build Docker images
-	docker compose build
-
-docker-up: ## Start all services
-	docker compose up -d
-
-docker-down: ## Stop all services
-	docker compose down
-
-docker-logs: ## Tail logs from all services
-	docker compose logs -f
 
 # ---- Misc ----
 
