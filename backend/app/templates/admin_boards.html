@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Admin Boards</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="min-h-screen bg-slate-50 text-slate-900">
+  <div class="mx-auto max-w-7xl px-6 py-8">
+    <div class="mb-6 flex items-center justify-between">
+      <div>
+        <h1 class="text-2xl font-semibold tracking-tight">Boards Admin</h1>
+        <p class="mt-1 text-sm text-slate-600">All created boards.</p>
+      </div>
+      <form action="/admin/logout" method="post">
+        <button
+          type="submit"
+          class="inline-flex h-10 items-center justify-center rounded-md border border-slate-300 bg-white px-4 text-sm font-medium transition-colors hover:bg-slate-100"
+        >
+          Logout
+        </button>
+      </form>
+    </div>
+
+    <div class="overflow-hidden rounded-lg border border-slate-200 bg-white shadow-sm">
+      <table class="w-full table-auto border-collapse text-left text-sm">
+        <thead class="bg-slate-100">
+          <tr>
+            <th class="px-4 py-3 font-medium text-slate-700">Created</th>
+            <th class="px-4 py-3 font-medium text-slate-700">Board Name</th>
+            <th class="px-4 py-3 font-medium text-slate-700">Current Phase</th>
+            <th class="px-4 py-3 font-medium text-slate-700">Cards</th>
+            <th class="px-4 py-3 font-medium text-slate-700">Last Activity</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for board in boards %}
+          <tr class="border-t border-slate-200">
+            <td class="px-4 py-3 text-slate-700">{{ board.created_at.strftime("%Y-%m-%d %H:%M:%S UTC") if board.created_at else "-" }}</td>
+            <td class="px-4 py-3">
+              <div class="font-medium text-slate-900">{{ board.name }}</div>
+              <div class="text-xs text-slate-500">{{ board.slug }}</div>
+            </td>
+            <td class="px-4 py-3">
+              <span class="inline-flex rounded-md border border-slate-300 bg-slate-50 px-2 py-1 text-xs font-medium text-slate-700">
+                {{ board.phase }}
+              </span>
+            </td>
+            <td class="px-4 py-3 text-slate-700">{{ board.card_count }}</td>
+            <td class="px-4 py-3 text-slate-700">{{ board.last_activity_at.strftime("%Y-%m-%d %H:%M:%S UTC") if board.last_activity_at else "-" }}</td>
+          </tr>
+          {% endfor %}
+          {% if boards|length == 0 %}
+          <tr class="border-t border-slate-200">
+            <td colspan="5" class="px-4 py-8 text-center text-slate-500">No boards found.</td>
+          </tr>
+          {% endif %}
+        </tbody>
+      </table>
+    </div>
+
+    <div class="mt-4 flex items-center justify-between text-sm">
+      <div class="text-slate-600">Total boards: {{ total_count }}</div>
+      <div class="flex items-center gap-2">
+        {% set prev_page = page - 1 %}
+        {% set next_page = page + 1 %}
+        {% if page > 1 %}
+        <a
+          href="/admin/boards?page={{ prev_page }}&per_page={{ per_page }}"
+          class="inline-flex h-9 items-center rounded-md border border-slate-300 bg-white px-3 text-slate-700 hover:bg-slate-100"
+        >
+          Previous
+        </a>
+        {% else %}
+        <span class="inline-flex h-9 items-center rounded-md border border-slate-200 bg-slate-100 px-3 text-slate-400">
+          Previous
+        </span>
+        {% endif %}
+
+        <span class="px-2 text-slate-700">Page {{ page }} / {{ total_pages }}</span>
+
+        {% if page < total_pages %}
+        <a
+          href="/admin/boards?page={{ next_page }}&per_page={{ per_page }}"
+          class="inline-flex h-9 items-center rounded-md border border-slate-300 bg-white px-3 text-slate-700 hover:bg-slate-100"
+        >
+          Next
+        </a>
+        {% else %}
+        <span class="inline-flex h-9 items-center rounded-md border border-slate-200 bg-slate-100 px-3 text-slate-400">
+          Next
+        </span>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+</body>
+</html>

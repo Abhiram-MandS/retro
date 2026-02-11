@@ -5,6 +5,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.config import settings
 from app.models import Base
+from app.routers.admin import router as admin_router
 from app.routers.boards import router as boards_router
 from app.routers.ws import router as ws_router
 
@@ -30,6 +31,7 @@ app.add_middleware(
 
 app.include_router(boards_router, prefix="/api")
 app.include_router(ws_router)
+app.include_router(admin_router)
 
 
 @app.get("/api/health")
