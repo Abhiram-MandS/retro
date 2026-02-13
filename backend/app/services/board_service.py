@@ -210,6 +210,16 @@ async def get_user_votes(db: AsyncSession, board_id: str, user_token: str) -> li
     return list(result.scalars().all())
 
 
+async def get_vote_counts_by_user(db: AsyncSession, board_id: str) -> dict[str, int]:
+    """Return {user_token: vote_count} for all users on this board."""
+    stmt = select(Vote).where(Vote.board_id == board_id)
+    result = await db.execute(stmt)
+    counts: dict[str, int] = {}
+    for v in result.scalars().all():
+        counts[v.user_token] = counts.get(v.user_token, 0) + 1
+    return counts
+
+
 async def finalize_votes(db: AsyncSession, board: Board) -> list[Card]:
     """Compute vote counts, sort cards, transition to ACTIONS."""
     # Count votes per card

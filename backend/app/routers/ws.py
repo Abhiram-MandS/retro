@@ -17,6 +17,7 @@ from app.services.board_service import (
     finalize_votes,
     get_board,
     get_user_votes,
+    get_vote_counts_by_user,
     mask_text,
     merge_cards,
     remove_vote,
@@ -44,8 +45,12 @@ async def _timer_loop(slug: str, seconds: int) -> None:
     _timer_tasks.pop(slug, None)
 
 
-async def _broadcast_participants(slug: str) -> None:
+async def _broadcast_participants(slug: str, db: AsyncSession | None = None, board=None) -> None:
     participants = manager.get_participants(slug)
+    if db and board and board.phase == Phase.VOTING:
+        vote_counts = await get_vote_counts_by_user(db, board.id)
+        for p in participants:
+            p["votes_used"] = vote_counts.get(p["token"], 0)
     await manager.broadcast(slug, {
         "type": "participants_updated",
         "data": {"participants": participants},
@@ -93,6 +98,10 @@ async def websocket_endpoint(ws: WebSocket, slug: str, token: str = ""):
 
             # Send current participants
             participants = manager.get_participants(slug)
+            if board.phase == Phase.VOTING:
+                vote_counts = await get_vote_counts_by_user(db, board.id)
+                for p in participants:
+                    p["votes_used"] = vote_counts.get(p["token"], 0)
             await ws.send_text(json.dumps({
                 "type": "participants_updated",
                 "data": {"participants": participants},
@@ -110,7 +119,9 @@ async def websocket_endpoint(ws: WebSocket, slug: str, token: str = ""):
         return
 
     # Notify others about the new participant
-    await _broadcast_participants(slug)
+    async with async_session() as db:
+        board = await get_board(db, slug)
+        await _broadcast_participants(slug, db, board)
 
     try:
         while True:
@@ -121,7 +132,9 @@ async def websocket_endpoint(ws: WebSocket, slug: str, token: str = ""):
 
             if msg_type == "set_display_name":
                 manager.set_display_name(slug, token, data.get("display_name", "Anonymous"))
-                await _broadcast_participants(slug)
+                async with async_session() as db:
+                    board = await get_board(db, slug)
+                    await _broadcast_participants(slug, db, board)
                 continue
 
             async with async_session() as db:
@@ -130,7 +143,7 @@ async def websocket_endpoint(ws: WebSocket, slug: str, token: str = ""):
                     break
 
                 if msg_type == "add_card":
-                    if board.phase != Phase.WRITING or board.timer_started_at is None:
+                    if board.phase != Phase.WRITING:
                         continue
                     card = await add_card(db, board.id, data["column_id"], data["text"], token)
                     card_out = CardOut.model_validate(card).model_dump(mode="json")
@@ -191,6 +204,7 @@ async def websocket_endpoint(ws: WebSocket, slug: str, token: str = ""):
                             "error": error,
                         },
                     })
+                    await _broadcast_participants(slug, db, board)
 
                 elif msg_type == "unvote":
                     if board.phase != Phase.VOTING:
@@ -201,6 +215,7 @@ async def websocket_endpoint(ws: WebSocket, slug: str, token: str = ""):
                         "type": "your_votes",
                         "data": {"card_ids": [v.card_id for v in votes]},
                     })
+                    await _broadcast_participants(slug, db, board)
 
                 elif msg_type == "clear_votes":
                     if board.phase != Phase.VOTING:
@@ -210,6 +225,7 @@ async def websocket_endpoint(ws: WebSocket, slug: str, token: str = ""):
                         "type": "your_votes",
                         "data": {"card_ids": []},
                     })
+                    await _broadcast_participants(slug, db, board)
 
                 elif msg_type == "add_action":
                     if board.phase != Phase.ACTIONS:
@@ -295,4 +311,6 @@ async def websocket_endpoint(ws: WebSocket, slug: str, token: str = ""):
         pass
     finally:
         manager.disconnect(slug, token, ws)
-        await _broadcast_participants(slug)
+        async with async_session() as db:
+            board = await get_board(db, slug)
+            await _broadcast_participants(slug, db, board)

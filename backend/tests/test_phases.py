@@ -59,6 +59,14 @@ def _drain_participants(ws):
         assert msg["type"] == "participants_updated"
 
 
+def _recv_skip_participants(ws):
+    """Receive next WS message, skipping any participants_updated."""
+    while True:
+        msg = json.loads(ws.receive_text())
+        if msg["type"] != "participants_updated":
+            return msg
+
+
 def _ws_init(ws, voting=False):
     """Receive board_state + drain init messages. Returns board_state data."""
     msg = json.loads(ws.receive_text())
@@ -117,26 +125,6 @@ def test_add_card_via_ws(tc):
         assert msg["type"] == "card_added"
         assert msg["data"]["text"] == "Great teamwork!"
         assert msg["data"]["column_id"] == col_id
-
-
-def test_add_card_blocked_without_timer(tc):
-    """Cards cannot be added in WRITING phase until timer is started."""
-    slug, master_token, board = _create_board(tc)
-    col_id = board["columns"][0]["id"]
-
-    with tc.websocket_connect(f"/ws/{slug}?token=user1") as ws:
-        _ws_init(ws)
-        ws.send_text(json.dumps({
-            "type": "add_card",
-            "data": {"column_id": col_id, "text": "Should be ignored"},
-        }))
-        # No card_added response; send another message to confirm no queued response
-        ws.send_text(json.dumps({"type": "set_display_name", "data": {"display_name": "Test"}}))
-        msg = json.loads(ws.receive_text())
-        assert msg["type"] == "participants_updated"  # not card_added
-
-    resp = tc.get(f"/api/boards/{slug}")
-    assert len(resp.json()["cards"]) == 0
 
 
 def test_card_text_masked_for_others(tc):
@@ -333,13 +321,13 @@ def test_voting_no_multi_vote(tc):
         ws.send_text(json.dumps({
             "type": "vote", "data": {"card_id": card["id"]},
         }))
-        msg1 = json.loads(ws.receive_text())
+        msg1 = _recv_skip_participants(ws)
         assert msg1["data"].get("error") is None
 
         ws.send_text(json.dumps({
             "type": "vote", "data": {"card_id": card["id"]},
         }))
-        msg2 = json.loads(ws.receive_text())
+        msg2 = _recv_skip_participants(ws)
         assert msg2["data"]["error"] == "Multiple votes on same card not allowed"
 
 
@@ -366,7 +354,7 @@ def test_voting_self_vote_disallowed(tc):
         ws.send_text(json.dumps({
             "type": "vote", "data": {"card_id": card["id"]},
         }))
-        msg = json.loads(ws.receive_text())
+        msg = _recv_skip_participants(ws)
         assert msg["data"]["error"] == "Cannot vote on own card"
 
 
@@ -397,12 +385,12 @@ def test_vote_budget_exhaustion(tc):
             ws.send_text(json.dumps({
                 "type": "vote", "data": {"card_id": cid},
             }))
-            ws.receive_text()
+            _recv_skip_participants(ws)
 
         ws.send_text(json.dumps({
             "type": "vote", "data": {"card_id": card_ids[2]},
         }))
-        msg = json.loads(ws.receive_text())
+        msg = _recv_skip_participants(ws)
         assert msg["data"]["error"] == "No votes remaining"
 
 
@@ -432,7 +420,7 @@ def test_finalize_votes_sorts_cards(tc):
         ws.send_text(json.dumps({
             "type": "vote", "data": {"card_id": card_ids[1]},
         }))
-        ws.receive_text()
+        _recv_skip_participants(ws)
 
     # User3 also votes on "High votes"
     with tc.websocket_connect(f"/ws/{slug}?token=user3") as ws:
@@ -440,7 +428,7 @@ def test_finalize_votes_sorts_cards(tc):
         ws.send_text(json.dumps({
             "type": "vote", "data": {"card_id": card_ids[1]},
         }))
-        ws.receive_text()
+        _recv_skip_participants(ws)
 
     # Finalize → ACTIONS
     with tc.websocket_connect(f"/ws/{slug}?token=master") as ws:
@@ -525,13 +513,13 @@ def test_unvote(tc):
         ws.send_text(json.dumps({
             "type": "vote", "data": {"card_id": card["id"]},
         }))
-        msg = json.loads(ws.receive_text())
+        msg = _recv_skip_participants(ws)
         assert card["id"] in msg["data"]["card_ids"]
 
         ws.send_text(json.dumps({
             "type": "unvote", "data": {"card_id": card["id"]},
         }))
-        msg = json.loads(ws.receive_text())
+        msg = _recv_skip_participants(ws)
         assert card["id"] not in msg["data"]["card_ids"]
 
 

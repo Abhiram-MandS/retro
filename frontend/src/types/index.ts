@@ -25,6 +25,7 @@ export interface ActionItemData {
 export interface Participant {
   token: string;
   display_name: string;
+  votes_used?: number;
 }
 
 export type Phase = "WRITING" | "GROUPING" | "VOTING" | "ACTIONS";

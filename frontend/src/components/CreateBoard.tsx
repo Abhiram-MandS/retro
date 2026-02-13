@@ -154,6 +154,17 @@ export default function CreateBoard() {
                   </Button>
                 </div>
               ))}
+              <div className="flex items-center gap-2 opacity-50">
+                <Input
+                  value="📋 Actions"
+                  disabled
+                  className="flex-1"
+                />
+                <span className="shrink-0 text-xs text-muted-foreground w-8 text-center">🔒</span>
+              </div>
+              <p className="text-xs text-muted-foreground">
+                The Actions column is revealed automatically in the final phase.
+              </p>
               <Button variant="outline" size="sm" onClick={addColumn}>
                 + Add Column
               </Button>

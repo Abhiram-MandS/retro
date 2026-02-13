@@ -50,6 +50,7 @@ export function useWebSocket(slug: string | undefined, token: string, displayNam
           break;
         case "phase_changed":
           store.setPhase(msg.data.phase);
+          store.setTimerHasStarted(false);
           break;
         case "your_votes":
           store.setMyVotes(msg.data.card_ids);
@@ -57,6 +58,7 @@ export function useWebSocket(slug: string | undefined, token: string, displayNam
         case "timer_started":
           store.setTimerRemaining(msg.data.seconds);
           store.setTimerActive(true);
+          store.setTimerHasStarted(true);
           break;
         case "timer_update":
           store.setTimerRemaining(msg.data.remaining);

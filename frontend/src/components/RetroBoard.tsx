@@ -24,7 +24,7 @@ import {
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
 import PhaseControls from "./PhaseControls";
-import ActionsPanel from "./ActionsPanel";
+import ActionsPanel, { exportToMarkdown } from "./ActionsPanel";
 
 export default function RetroBoard() {
   const { slug } = useParams<{ slug: string }>();
@@ -37,7 +37,7 @@ export default function RetroBoard() {
   const myVotes = useBoardStore((s) => s.myVotes);
   const connected = useBoardStore((s) => s.connected);
   const participants = useBoardStore((s) => s.participants);
-  const timerActive = useBoardStore((s) => s.timerActive);
+  const timerHasStarted = useBoardStore((s) => s.timerHasStarted);
 
   // Key to force Kanban re-render after drag (prevents card swapping)
   const [kanbanKey, setKanbanKey] = useState(0);
@@ -46,6 +46,7 @@ export default function RetroBoard() {
   const [editingCardId, setEditingCardId] = useState<string | null>(null);
   const [editingCardText, setEditingCardText] = useState("");
   const [linkCopied, setLinkCopied] = useState(false);
+  const [exported, setExported] = useState(false);
 
   // Save session to localStorage for quick re-access
   useEffect(() => {
@@ -226,7 +227,7 @@ export default function RetroBoard() {
         return (
           <div
             className={cn(
-              "rounded-lg border bg-card p-3 text-sm shadow-sm transition-colors",
+              "rounded-lg border bg-card p-3 text-sm shadow-sm transition-colors overflow-hidden break-words",
               isOwn && board.phase === "WRITING" && "border-primary/30 bg-primary/5",
               isVoted && isVoting && "border-primary ring-1 ring-primary/30",
               isVoting && "cursor-pointer hover:bg-accent",
@@ -295,6 +296,20 @@ export default function RetroBoard() {
 
   const shareUrl = window.location.href.split("#")[0];
 
+  const handleExport = () => {
+    if (!board) return;
+    const md = exportToMarkdown(board, participants);
+    const blob = new Blob([md], { type: "text/markdown" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `${board.name.replace(/[^a-zA-Z0-9-_ ]/g, "")}.md`;
+    a.click();
+    URL.revokeObjectURL(url);
+    setExported(true);
+    setTimeout(() => setExported(false), 2000);
+  };
+
   return (
     <div className="h-screen flex flex-col bg-background">
       {/* Header */}
@@ -311,30 +326,49 @@ export default function RetroBoard() {
                   </TooltipTrigger>
                   <TooltipContent>
                     <ul className="text-xs space-y-0.5">
-                      {participants.map((p) => (
-                        <li key={p.token}>{p.display_name}{p.token === userToken ? " (you)" : ""}</li>
-                      ))}
+                      {participants.map((p) => {
+                        const votesRemaining = isVoting && p.votes_used !== undefined
+                          ? board.votes_per_user - p.votes_used
+                          : null;
+                        return (
+                          <li key={p.token}>
+                            {p.display_name}{p.token === userToken ? " (you)" : ""}
+                            {votesRemaining !== null && ` — ${votesRemaining} vote${votesRemaining !== 1 ? "s" : ""} left`}
+                          </li>
+                        );
+                      })}
                     </ul>
                   </TooltipContent>
                 </Tooltip>
                 <div className="flex -space-x-1">
-                  {participants.map((p) => (
-                    <Tooltip key={p.token}>
-                      <TooltipTrigger asChild>
-                        <span
-                          className={cn(
-                            "inline-flex items-center justify-center size-7 rounded-full text-xs font-medium border-2 border-background cursor-default",
-                            p.token === userToken
-                              ? "bg-primary text-primary-foreground"
-                              : "bg-secondary text-secondary-foreground"
-                          )}
-                        >
-                          {p.display_name.charAt(0).toUpperCase()}
-                        </span>
-                      </TooltipTrigger>
-                      <TooltipContent>{p.display_name}</TooltipContent>
-                    </Tooltip>
-                  ))}
+                  {participants.map((p) => {
+                    const doneVoting = isVoting && p.votes_used !== undefined && p.votes_used >= board.votes_per_user;
+                    const votesRemaining = isVoting && p.votes_used !== undefined
+                      ? board.votes_per_user - p.votes_used
+                      : null;
+                    return (
+                      <Tooltip key={p.token}>
+                        <TooltipTrigger asChild>
+                          <span
+                            className={cn(
+                              "inline-flex items-center justify-center size-7 rounded-full text-xs font-medium border-2 border-background cursor-default",
+                              doneVoting
+                                ? "bg-green-600 text-white"
+                                : p.token === userToken
+                                  ? "bg-primary text-primary-foreground"
+                                  : "bg-secondary text-secondary-foreground"
+                            )}
+                          >
+                            {p.display_name.charAt(0).toUpperCase()}
+                          </span>
+                        </TooltipTrigger>
+                        <TooltipContent>
+                          {p.display_name}
+                          {votesRemaining !== null && ` — ${votesRemaining} vote${votesRemaining !== 1 ? "s" : ""} left`}
+                        </TooltipContent>
+                      </Tooltip>
+                    );
+                  })}
                 </div>
                 <span className="text-xs text-muted-foreground">{participants.length}</span>
               </div>
@@ -365,6 +399,11 @@ export default function RetroBoard() {
           >
             {linkCopied ? "✓ Link Copied!" : "📋 Copy Link"}
           </Button>
+          {board.phase === "ACTIONS" && (
+            <Button variant="outline" size="sm" onClick={handleExport}>
+              {exported ? "✓ Downloaded" : "📥 Export"}
+            </Button>
+          )}
           <AlertDialog>
             <AlertDialogTrigger asChild>
               <Button variant="outline" size="sm">
@@ -397,6 +436,7 @@ export default function RetroBoard() {
 
       {/* Kanban Board */}
       <div className="flex-1 overflow-auto p-4">
+        <div className="inline-flex gap-4 items-start">
         <Kanban
           key={kanbanKey}
           dataSource={dataSource}
@@ -414,7 +454,7 @@ export default function RetroBoard() {
           renderColumnFooter={(column: { id: string }) =>
             board.phase === "WRITING" ? (
               <div className="p-2">
-                {timerActive ? (
+                {timerHasStarted ? (
                   <div className="flex flex-col gap-1.5">
                     <Textarea
                       value={cardInputs[column.id] || ""}
@@ -454,16 +494,16 @@ export default function RetroBoard() {
           columnWrapperStyle={() => ({
             background: "var(--color-muted)",
             borderRadius: "var(--radius-lg)",
-            minWidth: 280,
-            maxWidth: 350,
+            width: 320,
+            minWidth: 320,
+            maxWidth: 320,
             border: "1px solid var(--color-border)",
           })}
           cardsGap={8}
         />
+        <ActionsPanel send={send} />
+        </div>
       </div>
-
-      {/* Actions Panel */}
-      <ActionsPanel send={send} />
     </div>
   );
 }

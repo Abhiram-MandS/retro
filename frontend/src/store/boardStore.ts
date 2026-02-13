@@ -12,6 +12,7 @@ interface BoardState {
   myVotes: string[];
   timerRemaining: number | null;
   timerActive: boolean;
+  timerHasStarted: boolean;
   connected: boolean;
   participants: Participant[];
 
@@ -23,6 +24,7 @@ interface BoardState {
   setMyVotes: (cardIds: string[]) => void;
   setTimerRemaining: (remaining: number | null) => void;
   setTimerActive: (active: boolean) => void;
+  setTimerHasStarted: (started: boolean) => void;
   addActionItem: (item: ActionItemData) => void;
   updateActionItem: (item: ActionItemData) => void;
   setConnected: (connected: boolean) => void;
@@ -34,10 +36,11 @@ export const useBoardStore = create<BoardState>((set) => ({
   myVotes: [],
   timerRemaining: null,
   timerActive: false,
+  timerHasStarted: false,
   connected: false,
   participants: [],
 
-  setBoard: (board) => set({ board, timerActive: !!board.timer_started_at }),
+  setBoard: (board) => set({ board, timerActive: !!board.timer_started_at, timerHasStarted: !!board.timer_started_at }),
 
   setPhase: (phase) =>
     set((state) => ({
@@ -93,6 +96,8 @@ export const useBoardStore = create<BoardState>((set) => ({
   setTimerRemaining: (remaining) => set({ timerRemaining: remaining }),
 
   setTimerActive: (active) => set({ timerActive: active }),
+
+  setTimerHasStarted: (started) => set({ timerHasStarted: started }),
 
   addActionItem: (item) =>
     set((state) => {

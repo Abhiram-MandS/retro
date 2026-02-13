@@ -17,6 +17,7 @@ export default function PhaseControls({ send, slug }: Props) {
   const board = useBoardStore((s) => s.board);
   const timerRemaining = useBoardStore((s) => s.timerRemaining);
   const timerActive = useBoardStore((s) => s.timerActive);
+  const timerHasStarted = useBoardStore((s) => s.timerHasStarted);
   const masterToken = useMemo(() => getMasterToken(slug), [slug]);
   const isMaster = !!masterToken;
 
@@ -97,7 +98,7 @@ export default function PhaseControls({ send, slug }: Props) {
               Stop Timer
             </Button>
           )}
-          <Button size="sm" disabled={!timerActive} onClick={() => changePhase("GROUPING")}>
+          <Button size="sm" disabled={!timerHasStarted} onClick={() => changePhase("GROUPING")}>
             → Start Grouping
           </Button>
         </>
