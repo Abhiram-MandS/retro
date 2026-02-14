@@ -1,5 +1,5 @@
 import { useParams, useNavigate } from "react-router-dom";
-import { useMemo, useState, useEffect } from "react";
+import { useMemo, useState, useEffect, useRef } from "react";
 import { Kanban } from "react-kanban-kit";
 import type { BoardData as KanbanBoardData } from "react-kanban-kit";
 
@@ -43,10 +43,8 @@ export default function RetroBoard() {
   // Key to force Kanban re-render after drag (prevents card swapping)
   const [kanbanKey, setKanbanKey] = useState(0);
 
-  // Track the card currently being dragged by this user
-  const [myDragCardId, setMyDragCardId] = useState<string | null>(null);
-  // Whether any drag (local or remote) is active
-  const anyDragActive = myDragCardId !== null || Object.keys(draggedCards).length > 0;
+  // Track the card currently being dragged by this user (ref to avoid re-render mid-drag)
+  const myDragCardRef = useRef<string | null>(null);
 
   const [cardInputs, setCardInputs] = useState<Record<string, string>>({});
   const [editingCardId, setEditingCardId] = useState<string | null>(null);
@@ -89,8 +87,6 @@ export default function RetroBoard() {
 
       for (const card of colCards) {
         const lockedByOther = card.id in draggedCards;
-        // During any active drag, only the card being dragged should remain draggable
-        const disabledDuringDrag = anyDragActive && card.id !== myDragCardId;
         ds[card.id] = {
           id: card.id,
           title: card.text,
@@ -98,7 +94,7 @@ export default function RetroBoard() {
           children: [],
           totalChildrenCount: 0,
           type: "card",
-          isDraggable: board.phase === "GROUPING" && !lockedByOther && !disabledDuringDrag,
+          isDraggable: board.phase === "GROUPING" && !lockedByOther,
           content: {
             author_token: card.author_token,
             vote_count: card.vote_count,
@@ -110,7 +106,7 @@ export default function RetroBoard() {
     }
 
     return ds as KanbanBoardData;
-  }, [board, visibleCards, userToken, draggedCards, anyDragActive, myDragCardId]);
+  }, [board, visibleCards, userToken, draggedCards]);
 
   // Display name prompt
   if (!displayName) {
@@ -186,12 +182,12 @@ export default function RetroBoard() {
   const handleCardDndStateChange = (info: { state: { type: string }; card?: { id: string } }) => {
     if (!isGrouping) return;
     if (info.state.type === "is-dragging" && info.card) {
-      setMyDragCardId(info.card.id);
+      myDragCardRef.current = info.card.id;
       send("drag_start", { card_id: info.card.id });
     } else if (info.state.type === "idle") {
-      if (myDragCardId) {
-        send("drag_end", { card_id: myDragCardId });
-        setMyDragCardId(null);
+      if (myDragCardRef.current) {
+        send("drag_end", { card_id: myDragCardRef.current });
+        myDragCardRef.current = null;
       }
     }
   };
