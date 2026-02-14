@@ -51,6 +51,7 @@ export function useWebSocket(slug: string | undefined, token: string, displayNam
         case "phase_changed":
           store.setPhase(msg.data.phase);
           store.setTimerHasStarted(false);
+          store.clearAllDragging();
           break;
         case "your_votes":
           store.setMyVotes(msg.data.card_ids);
@@ -76,6 +77,12 @@ export function useWebSocket(slug: string | undefined, token: string, displayNam
           break;
         case "participants_updated":
           store.setParticipants(msg.data.participants as Participant[]);
+          break;
+        case "card_drag_started":
+          store.setCardDragging(msg.data.card_id, msg.data.user_token);
+          break;
+        case "card_drag_ended":
+          store.clearCardDragging(msg.data.card_id);
           break;
       }
     };

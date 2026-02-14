@@ -38,9 +38,15 @@ export default function RetroBoard() {
   const connected = useBoardStore((s) => s.connected);
   const participants = useBoardStore((s) => s.participants);
   const timerHasStarted = useBoardStore((s) => s.timerHasStarted);
+  const draggedCards = useBoardStore((s) => s.draggedCards);
 
   // Key to force Kanban re-render after drag (prevents card swapping)
   const [kanbanKey, setKanbanKey] = useState(0);
+
+  // Track the card currently being dragged by this user
+  const [myDragCardId, setMyDragCardId] = useState<string | null>(null);
+  // Whether any drag (local or remote) is active
+  const anyDragActive = myDragCardId !== null || Object.keys(draggedCards).length > 0;
 
   const [cardInputs, setCardInputs] = useState<Record<string, string>>({});
   const [editingCardId, setEditingCardId] = useState<string | null>(null);
@@ -82,6 +88,9 @@ export default function RetroBoard() {
       };
 
       for (const card of colCards) {
+        const lockedByOther = card.id in draggedCards;
+        // During any active drag, only the card being dragged should remain draggable
+        const disabledDuringDrag = anyDragActive && card.id !== myDragCardId;
         ds[card.id] = {
           id: card.id,
           title: card.text,
@@ -89,17 +98,19 @@ export default function RetroBoard() {
           children: [],
           totalChildrenCount: 0,
           type: "card",
+          isDraggable: board.phase === "GROUPING" && !lockedByOther && !disabledDuringDrag,
           content: {
             author_token: card.author_token,
             vote_count: card.vote_count,
             isOwn: card.author_token === userToken,
+            lockedByOther,
           },
         };
       }
     }
 
     return ds as KanbanBoardData;
-  }, [board, visibleCards, userToken]);
+  }, [board, visibleCards, userToken, draggedCards, anyDragActive, myDragCardId]);
 
   // Display name prompt
   if (!displayName) {
@@ -172,6 +183,19 @@ export default function RetroBoard() {
     setKanbanKey((k) => k + 1);
   };
 
+  const handleCardDndStateChange = (info: { state: { type: string }; card?: { id: string } }) => {
+    if (!isGrouping) return;
+    if (info.state.type === "is-dragging" && info.card) {
+      setMyDragCardId(info.card.id);
+      send("drag_start", { card_id: info.card.id });
+    } else if (info.state.type === "idle") {
+      if (myDragCardId) {
+        send("drag_end", { card_id: myDragCardId });
+        setMyDragCardId(null);
+      }
+    }
+  };
+
   const handleAddCard = (columnId: string) => {
     const text = cardInputs[columnId]?.trim();
     if (!text) return;
@@ -199,6 +223,7 @@ export default function RetroBoard() {
             author_token: string;
             vote_count: number;
             isOwn: boolean;
+            lockedByOther?: boolean;
           };
         };
       }) => {
@@ -207,6 +232,7 @@ export default function RetroBoard() {
         const myVoteCount = myVotes.filter((id) => id === data.id).length;
         const isVoted = myVoteCount > 0;
         const isEditing = editingCardId === data.id;
+        const lockedByOther = data.content?.lockedByOther || false;
 
         const startEditing = (e: React.MouseEvent) => {
           if (!isOwn || board.phase !== "WRITING") return;
@@ -232,7 +258,8 @@ export default function RetroBoard() {
               isVoted && isVoting && "border-primary ring-1 ring-primary/30",
               isVoting && "cursor-pointer hover:bg-accent",
               board.phase === "WRITING" && !isOwn && "blur-sm select-none",
-              board.phase === "WRITING" && isOwn && "cursor-text"
+              board.phase === "WRITING" && isOwn && "cursor-text",
+              lockedByOther && "opacity-50 cursor-not-allowed ring-1 ring-yellow-400/50"
             )}
             onClick={(e) => isVoting ? handleVote(data.id) : startEditing(e)}
           >
@@ -442,6 +469,7 @@ export default function RetroBoard() {
           dataSource={dataSource}
           configMap={configMap}
           onCardMove={handleCardMove}
+          onCardDndStateChange={handleCardDndStateChange}
           viewOnly={!isGrouping}
           renderColumnHeader={(column: { id: string; title: string; totalChildrenCount: number }) => (
             <div className="px-3 py-2.5 font-semibold text-sm border-b flex items-center justify-between">

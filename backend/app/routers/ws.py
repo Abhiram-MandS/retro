@@ -192,6 +192,27 @@ async def websocket_endpoint(ws: WebSocket, slug: str, token: str = ""):
                             },
                         })
 
+                elif msg_type == "drag_start":
+                    if board.phase != Phase.GROUPING:
+                        continue
+                    card_id = data.get("card_id")
+                    if card_id and manager.start_drag(slug, token, card_id):
+                        await manager.broadcast(slug, {
+                            "type": "card_drag_started",
+                            "data": {"card_id": card_id, "user_token": token},
+                        }, exclude_token=token)
+
+                elif msg_type == "drag_end":
+                    if board.phase != Phase.GROUPING:
+                        continue
+                    card_id = data.get("card_id")
+                    if card_id:
+                        manager.end_drag(slug, token, card_id)
+                        await manager.broadcast(slug, {
+                            "type": "card_drag_ended",
+                            "data": {"card_id": card_id, "user_token": token},
+                        }, exclude_token=token)
+
                 elif msg_type == "vote":
                     if board.phase != Phase.VOTING:
                         continue
@@ -252,6 +273,10 @@ async def websocket_endpoint(ws: WebSocket, slug: str, token: str = ""):
                         continue
                     new_phase = Phase(data["phase"])
 
+                    # Clear all drag locks when leaving GROUPING
+                    if board.phase == Phase.GROUPING and new_phase != Phase.GROUPING:
+                        manager._dragging.pop(slug, None)
+
                     if new_phase == Phase.VOTING:
                         # Apply voting config if provided
                         cfg = data.get("voting_config", {})
@@ -310,6 +335,13 @@ async def websocket_endpoint(ws: WebSocket, slug: str, token: str = ""):
     except WebSocketDisconnect:
         pass
     finally:
+        # Release any drag locks held by this user
+        released = manager.release_user_drags(slug, token)
+        for card_id in released:
+            await manager.broadcast(slug, {
+                "type": "card_drag_ended",
+                "data": {"card_id": card_id, "user_token": token},
+            })
         manager.disconnect(slug, token, ws)
         async with async_session() as db:
             board = await get_board(db, slug)

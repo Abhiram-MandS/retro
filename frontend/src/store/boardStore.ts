@@ -15,6 +15,8 @@ interface BoardState {
   timerHasStarted: boolean;
   connected: boolean;
   participants: Participant[];
+  // card_id -> user_token for cards being dragged by other users
+  draggedCards: Record<string, string>;
 
   setBoard: (board: BoardData) => void;
   setPhase: (phase: Phase) => void;
@@ -29,6 +31,9 @@ interface BoardState {
   updateActionItem: (item: ActionItemData) => void;
   setConnected: (connected: boolean) => void;
   setParticipants: (participants: Participant[]) => void;
+  setCardDragging: (cardId: string, userToken: string) => void;
+  clearCardDragging: (cardId: string) => void;
+  clearAllDragging: () => void;
 }
 
 export const useBoardStore = create<BoardState>((set) => ({
@@ -39,6 +44,7 @@ export const useBoardStore = create<BoardState>((set) => ({
   timerHasStarted: false,
   connected: false,
   participants: [],
+  draggedCards: {},
 
   setBoard: (board) => set({ board, timerActive: !!board.timer_started_at, timerHasStarted: !!board.timer_started_at }),
 
@@ -126,4 +132,17 @@ export const useBoardStore = create<BoardState>((set) => ({
   setConnected: (connected) => set({ connected }),
 
   setParticipants: (participants) => set({ participants }),
+
+  setCardDragging: (cardId, userToken) =>
+    set((state) => ({
+      draggedCards: { ...state.draggedCards, [cardId]: userToken },
+    })),
+
+  clearCardDragging: (cardId) =>
+    set((state) => {
+      const { [cardId]: _, ...rest } = state.draggedCards;
+      return { draggedCards: rest };
+    }),
+
+  clearAllDragging: () => set({ draggedCards: {} }),
 }));
