@@ -46,7 +46,14 @@ export const useBoardStore = create<BoardState>((set) => ({
   participants: [],
   draggedCards: {},
 
-  setBoard: (board) => set({ board, timerActive: !!board.timer_started_at, timerHasStarted: !!board.timer_started_at }),
+  setBoard: (board) => set({
+    board,
+    timerRemaining: null,
+    timerActive: !!board.timer_started_at,
+    timerHasStarted: !!board.timer_started_at,
+    myVotes: [],
+    draggedCards: {},
+  }),
 
   setPhase: (phase) =>
     set((state) => ({

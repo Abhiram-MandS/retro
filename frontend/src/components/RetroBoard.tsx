@@ -184,11 +184,9 @@ export default function RetroBoard() {
     if (info.state.type === "is-dragging" && info.card) {
       myDragCardRef.current = info.card.id;
       send("drag_start", { card_id: info.card.id });
-    } else if (info.state.type === "idle") {
-      if (myDragCardRef.current) {
-        send("drag_end", { card_id: myDragCardRef.current });
-        myDragCardRef.current = null;
-      }
+    } else if (info.state.type === "idle" && info.card && info.card.id === myDragCardRef.current) {
+      send("drag_end", { card_id: myDragCardRef.current });
+      myDragCardRef.current = null;
     }
   };
 
@@ -459,7 +457,7 @@ export default function RetroBoard() {
 
       {/* Kanban Board */}
       <div className="flex-1 overflow-auto p-4">
-        <div className="inline-flex gap-4 items-start">
+        <div className={cn("inline-flex gap-4 items-start", isGrouping && "grouping-phase")}>
         <Kanban
           key={kanbanKey}
           dataSource={dataSource}

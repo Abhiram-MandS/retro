@@ -126,3 +126,12 @@
 .rkk-board {
   overflow: visible !important;
 }
+
+/* During grouping, prevent cards from shifting when dragging over them */
+.grouping-phase .rkk-card-shadow-container {
+  display: none !important;
+}
+.grouping-phase .rkk-card-inner {
+  margin-top: 0 !important;
+  margin-bottom: 0 !important;
+}
