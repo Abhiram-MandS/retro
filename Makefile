@@ -1,4 +1,4 @@
-.PHONY: help dev-backend dev-frontend dev build test lint clean setup
+.PHONY: help dev-backend dev-frontend dev build test lint clean setup deploy
 
 help: ## Show this help
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | sort | \
@@ -52,6 +52,16 @@ lint-frontend: ## Lint frontend code
 	cd frontend && npm run lint
 
 lint: lint-backend lint-frontend ## Lint everything
+
+# ---- Deploy ----
+
+deploy: build ## Deploy to production VPS (run on the server)
+	sudo rsync -a --delete frontend/dist/ /srv/retro/dist/
+	sudo cp deploy/retro-api.service /etc/systemd/system/
+	sudo systemctl daemon-reload
+	sudo systemctl restart retro-api
+	sudo cp deploy/Caddyfile /etc/caddy/sites/retro.caddy
+	sudo systemctl reload caddy
 
 # ---- Misc ----
 

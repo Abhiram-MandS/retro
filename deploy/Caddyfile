@@ -1,0 +1,15 @@
+# Frontend — static SPA
+app.retro.tamas.dev {
+	root * /srv/retro/dist
+	try_files {path} /index.html
+	file_server
+}
+
+# Backend — reverse proxy to uvicorn
+api.retro.tamas.dev {
+	import common_headers
+	encode gzip
+	reverse_proxy 127.0.0.1:8003 {
+		header_down -Server -Via
+	}
+}

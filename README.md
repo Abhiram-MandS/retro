@@ -73,7 +73,7 @@ Real-time, multi-user online retrospective board with a Kanban-style UI.
 | Backend  | Python 3.12, FastAPI, SQLAlchemy (async), aiosqlite     |
 | Realtime | WebSockets (native FastAPI)                             |
 | Database | SQLite (WAL mode)                                       |
-| DevOps   | Makefile, uv (Python), npm (Node)                       |
+| DevOps   | Makefile, uv (Python), npm (Node), systemd, Caddy      |
 
 ## Quick Start
 
@@ -184,8 +184,12 @@ retroboard/
 │   │   ├── utils/         ← Helpers (localStorage, display names, sessions)
 │   │   └── lib/utils.ts   ← shadcn cn() utility
 │   └── vite.config.ts     ← Dev proxy config
+├── deploy/            ← Production deployment configs
+│   ├── Caddyfile              ← Caddy site config
+│   ├── retro-api.service      ← systemd service unit
+│   └── retro-api.env.example  ← environment variables template
 ├── Makefile           ← All dev/build/deploy commands
-└── .env.example       ← Environment variable template
+└── .env.example       ← Environment variable template (local dev)
 ```
 
 ### Tech stack reference
@@ -201,17 +205,56 @@ retroboard/
 | State      | Zustand          | Lightweight React state management       |
 | Realtime   | WebSockets       | Native FastAPI WS for live updates       |
 
-### Production
+### Production build
 
 ```bash
-# Build everything
+make build
+```
+
+This builds the backend (installs deps) and the frontend static files to `frontend/dist/`.
+
+## Deployment
+
+The app is deployed to an Ubuntu VPS where Caddy is already running. Deployment files live in `deploy/`.
+
+```
+deploy/
+├── Caddyfile             ← Caddy site config (imported by main Caddyfile)
+├── retro-api.service     ← systemd unit for the uvicorn backend
+└── retro-api.env.example ← environment variables template
+```
+
+### Server setup (one-time)
+
+```bash
+# Copy the env template and fill in the secret key
+sudo cp deploy/retro-api.env.example /etc/retro-api.env
+sudo chmod 600 /etc/retro-api.env
+sudo nano /etc/retro-api.env   # set SECRET_KEY, CORS_ORIGINS, etc.
+
+# Install the systemd service
+sudo cp deploy/retro-api.service /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable retro-api
+
+# Install the Caddy site config
+sudo cp deploy/Caddyfile /etc/caddy/sites/retro.caddy
+sudo systemctl reload caddy
+```
+
+### Deploying updates
+
+```bash
+# On the VPS, pull latest and rebuild
+cd ~/retro
+git pull
 make build
 
-# Start backend
-make start-backend
+# Copy frontend assets to the serving directory
+sudo rsync -a --delete frontend/dist/ /srv/retro/dist/
 
-# Frontend is built to frontend/dist/ — serve with any static file server
-npx serve frontend/dist -l 3000
+# Restart the backend
+sudo systemctl restart retro-api
 ```
 
 ## API Reference
