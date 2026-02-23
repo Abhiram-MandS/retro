@@ -296,4 +296,4 @@ Connect: `ws://host/ws/{slug}?token={user_token}`
 
 ## License
 
-MIT
+[O'Saasy](https://github.com/basecamp/policies/blob/master/LICENSE-OSAASY.md) — free to use, modify, and distribute, but you can't resell the software as a competing hosted service.
