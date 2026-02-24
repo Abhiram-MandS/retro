@@ -21,8 +21,8 @@ export default function PhaseControls({ send, slug }: Props) {
   const masterToken = useMemo(() => getMasterToken(slug), [slug]);
   const isMaster = !!masterToken;
 
-  const [timerInput, setTimerInput] = useState(300);
-  const [votingTimerInput, setVotingTimerInput] = useState(60);
+  const [timerInput, setTimerInput] = useState(5);
+  const [votingTimerInput, setVotingTimerInput] = useState(1);
   const [votesPerUser, setVotesPerUser] = useState(5);
   const [allowMultiVote, setAllowMultiVote] = useState(false);
   const [allowSelfVote, setAllowSelfVote] = useState(true);
@@ -56,7 +56,7 @@ export default function PhaseControls({ send, slug }: Props) {
   };
 
   const startTimer = () => {
-    send("start_timer", { seconds: timerInput, master_token: masterToken });
+    send("start_timer", { seconds: timerInput * 60, master_token: masterToken });
   };
 
   const stopTimer = () => {
@@ -84,9 +84,9 @@ export default function PhaseControls({ send, slug }: Props) {
                 value={timerInput}
                 onChange={(e) => setTimerInput(Number(e.target.value))}
                 className="w-20 h-8"
-                min={10}
+                min={1}
               />
-              <span className="text-muted-foreground text-xs">sec</span>
+              <span className="text-muted-foreground text-xs">min</span>
             </div>
           ) : null}
           {!timerActive ? (
@@ -130,9 +130,9 @@ export default function PhaseControls({ send, slug }: Props) {
                 value={votingTimerInput}
                 onChange={(e) => setVotingTimerInput(Number(e.target.value))}
                 className="w-20 h-8"
-                min={10}
+                min={1}
               />
-              <span className="text-muted-foreground text-xs">sec</span>
+              <span className="text-muted-foreground text-xs">min</span>
             </div>
             <div className="flex items-center gap-1.5">
               <Checkbox
@@ -160,7 +160,7 @@ export default function PhaseControls({ send, slug }: Props) {
                 allow_self_vote: allowSelfVote,
               });
               setTimeout(() => {
-                send("start_timer", { seconds: votingTimerInput, master_token: masterToken });
+                send("start_timer", { seconds: votingTimerInput * 60, master_token: masterToken });
               }, 100);
             }}
           >
