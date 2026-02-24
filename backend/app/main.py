@@ -15,6 +15,14 @@ async def lifespan(app: FastAPI):
     import app.database as db_module
     async with db_module.engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
+        # Migrate: add hide_authors column to existing boards table
+        import sqlalchemy
+        try:
+            await conn.execute(sqlalchemy.text(
+                "ALTER TABLE boards ADD COLUMN hide_authors BOOLEAN DEFAULT 1"
+            ))
+        except Exception:
+            pass  # Column already exists
     yield
     await db_module.engine.dispose()
 

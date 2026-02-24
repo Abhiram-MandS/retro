@@ -102,16 +102,28 @@ export default function PhaseControls({ send, slug }: Props) {
       {board.phase === "WRITING" && (
         <>
           {!timerActive ? (
-            <div className="flex items-center gap-1.5">
-              <Input
-                type="number"
-                value={timerInput}
-                onChange={(e) => setTimerInput(Number(e.target.value))}
-                className="w-20 h-8"
-                min={1}
-              />
-              <span className="text-muted-foreground text-xs">min</span>
-            </div>
+            <>
+              <div className="flex items-center gap-1.5">
+                <Input
+                  type="number"
+                  value={timerInput}
+                  onChange={(e) => setTimerInput(Number(e.target.value))}
+                  className="w-20 h-8"
+                  min={1}
+                />
+                <span className="text-muted-foreground text-xs">min</span>
+              </div>
+              <div className="flex items-center gap-1.5">
+                <Checkbox
+                  id="hide-authors"
+                  checked={board.hide_authors}
+                  onCheckedChange={(v) =>
+                    send("update_hide_authors", { hide_authors: !!v, master_token: masterToken })
+                  }
+                />
+                <Label htmlFor="hide-authors" className="text-xs">Hide authors</Label>
+              </div>
+            </>
           ) : null}
           {!timerActive ? (
             <Button variant="outline" size="sm" onClick={startTimer}>
@@ -221,6 +233,19 @@ export default function PhaseControls({ send, slug }: Props) {
             </Button>
           ))}
         </div>
+      )}
+
+      {(board.phase === "GROUPING" || board.phase === "VOTING" || board.phase === "ACTIONS") && (
+        <Button
+          variant="outline"
+          size="sm"
+          className="ml-auto"
+          onClick={() =>
+            send("update_hide_authors", { hide_authors: !board.hide_authors, master_token: masterToken })
+          }
+        >
+          {board.hide_authors ? "👤 Show Authors" : "👤 Hide Authors"}
+        </Button>
       )}
     </div>
   );

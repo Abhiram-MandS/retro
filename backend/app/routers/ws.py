@@ -293,6 +293,16 @@ async def websocket_endpoint(ws: WebSocket, slug: str, token: str = ""):
                         })
 
                 # --- Board master commands ---
+                elif msg_type == "update_hide_authors":
+                    if data.get("master_token") != board.board_master_token:
+                        continue
+                    board.hide_authors = bool(data.get("hide_authors", True))
+                    await db.commit()
+                    await manager.broadcast(slug, {
+                        "type": "hide_authors_updated",
+                        "data": {"hide_authors": board.hide_authors},
+                    })
+
                 elif msg_type == "change_phase":
                     if data.get("master_token") != board.board_master_token:
                         continue

@@ -58,6 +58,7 @@ class BoardOut(BaseModel):
     votes_per_user: int
     allow_multi_vote: bool
     allow_self_vote: bool
+    hide_authors: bool
     created_at: datetime
     columns: list[ColumnOut] = []
     cards: list[CardOut] = []

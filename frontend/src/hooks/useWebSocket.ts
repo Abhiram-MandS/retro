@@ -54,6 +54,9 @@ export function useWebSocket(slug: string | undefined, token: string, displayNam
           store.setTimerHasStarted(false);
           store.clearAllDragging();
           break;
+        case "hide_authors_updated":
+          store.setHideAuthors(msg.data.hide_authors);
+          break;
         case "your_votes":
           store.setMyVotes(msg.data.card_ids);
           break;

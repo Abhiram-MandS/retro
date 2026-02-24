@@ -40,6 +40,7 @@ export interface BoardData {
   votes_per_user: number;
   allow_multi_vote: boolean;
   allow_self_vote: boolean;
+  hide_authors: boolean;
   created_at: string;
   columns: ColumnData[];
   cards: CardData[];

@@ -41,6 +41,7 @@ class Board(Base):
     votes_per_user: Mapped[int] = mapped_column(Integer, default=5)
     allow_multi_vote: Mapped[bool] = mapped_column(Boolean, default=False)
     allow_self_vote: Mapped[bool] = mapped_column(Boolean, default=True)
+    hide_authors: Mapped[bool] = mapped_column(Boolean, default=True)
     board_master_token: Mapped[str] = mapped_column(String(36))
     created_at: Mapped[datetime] = mapped_column(DateTime, default=_now)
 

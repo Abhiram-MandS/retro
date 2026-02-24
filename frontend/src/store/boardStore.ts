@@ -31,6 +31,7 @@ interface BoardState {
 
   setBoard: (board: BoardData) => void;
   setPhase: (phase: Phase) => void;
+  setHideAuthors: (hide: boolean) => void;
   addCard: (card: CardData) => void;
   updateCard: (card: CardData) => void;
   mergeCards: (sourceId: string, targetId: string, targetText: string) => void;
@@ -79,6 +80,11 @@ export const useBoardStore = create<BoardState>((set) => ({
   setPhase: (phase) =>
     set((state) => ({
       board: state.board ? { ...state.board, phase } : null,
+    })),
+
+  setHideAuthors: (hide) =>
+    set((state) => ({
+      board: state.board ? { ...state.board, hide_authors: hide } : null,
     })),
 
   addCard: (card) =>

@@ -67,6 +67,43 @@ export default function RetroBoard() {
 
   const visibleCards = board?.cards.filter((c) => c.merged_into_id === null) ?? [];
 
+  // Token → display name map
+  const participantNames = useMemo(() => {
+    const map: Record<string, string> = {};
+    for (const p of participants) map[p.token] = p.display_name;
+    return map;
+  }, [participants]);
+
+  // Build a map of card_id -> author tokens (including merged children, recursively)
+  const getCardAuthors = useMemo(() => {
+    if (!board) return (_cardId: string) => [] as string[];
+    const mergedIntoMap: Record<string, string[]> = {};
+    for (const card of board.cards) {
+      if (card.merged_into_id) {
+        if (!mergedIntoMap[card.merged_into_id]) mergedIntoMap[card.merged_into_id] = [];
+        mergedIntoMap[card.merged_into_id].push(card.id);
+      }
+    }
+    const cardById: Record<string, typeof board.cards[0]> = {};
+    for (const card of board.cards) cardById[card.id] = card;
+
+    const collect = (cardId: string, visited = new Set<string>()): string[] => {
+      if (visited.has(cardId)) return [];
+      visited.add(cardId);
+      const card = cardById[cardId];
+      if (!card) return [];
+      const tokens = [card.author_token];
+      for (const childId of mergedIntoMap[cardId] ?? []) {
+        tokens.push(...collect(childId, visited));
+      }
+      return tokens;
+    };
+    return (cardId: string) => {
+      const tokens = collect(cardId);
+      return [...new Set(tokens)];
+    };
+  }, [board?.cards]);
+
   // Build react-kanban-kit dataSource
   const dataSource: KanbanBoardData = useMemo(() => {
     if (!board) return { root: { id: "root", title: "", children: [], totalChildrenCount: 0, parentId: null } } as unknown as KanbanBoardData;
@@ -259,6 +296,13 @@ export default function RetroBoard() {
         const isDraggedByOther = data.id in draggedCards;
         const tintColor = (isDropTarget || isDraggedByOther) ? useBoardStore.getState().dragColor : null;
 
+        const showAuthors = !board.hide_authors;
+        const authorNames = showAuthors
+          ? getCardAuthors(data.id)
+              .map((t) => participantNames[t] || "Unknown")
+              .filter((v, i, a) => a.indexOf(v) === i)
+          : [];
+
         const startEditing = (e: React.MouseEvent) => {
           if (!isOwn || board.phase !== "WRITING") return;
           e.stopPropagation();
@@ -293,6 +337,11 @@ export default function RetroBoard() {
                 className="absolute inset-0 rounded-lg pointer-events-none z-10"
                 style={{ backgroundColor: tintColor }}
               />
+            )}
+            {showAuthors && authorNames.length > 0 && (
+              <div className="text-xs text-muted-foreground font-medium mb-1.5">
+                {authorNames.join(", ")}
+              </div>
             )}
             {isEditing ? (
               <Textarea
