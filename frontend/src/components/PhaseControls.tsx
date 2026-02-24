@@ -49,6 +49,7 @@ export default function PhaseControls({ send, slug }: Props) {
         {board.phase === "ACTIONS" && (
           <div className="flex items-center gap-1.5">
             {[
+              { emoji: "👍", label: "Thumbs Up" },
               { emoji: "😂", label: "Laugh" },
               { emoji: "👏", label: "Clap" },
               { emoji: "🎉", label: "Tada" },
@@ -127,16 +128,18 @@ export default function PhaseControls({ send, slug }: Props) {
           ) : null}
           {!timerActive ? (
             <Button variant="outline" size="sm" onClick={startTimer}>
-              Start Timer
+              ▶ {timerHasStarted ? "Continue Writing" : "Start Writing"}
             </Button>
           ) : (
-            <Button variant="ghost" size="sm" onClick={stopTimer}>
-              Stop Timer
+            <Button variant="outline" size="sm" className="px-2.5" onClick={stopTimer}>
+              ■
             </Button>
           )}
-          <Button size="sm" disabled={!timerHasStarted} onClick={() => changePhase("GROUPING")}>
-            → Start Grouping
-          </Button>
+          {timerHasStarted && (
+            <Button size="sm" onClick={() => changePhase("GROUPING")}>
+              → Start Grouping
+            </Button>
+          )}
         </>
       )}
 
@@ -202,6 +205,9 @@ export default function PhaseControls({ send, slug }: Props) {
           >
             → Start Voting
           </Button>
+          <Button variant="ghost" size="sm" onClick={() => changePhase("ACTIONS")}>
+            Skip to Actions →
+          </Button>
         </>
       )}
 
@@ -216,7 +222,8 @@ export default function PhaseControls({ send, slug }: Props) {
       {board.phase === "ACTIONS" && (
         <div className="flex items-center gap-1.5">
           {[
-            { emoji: "😂", label: "Laugh" },
+            { emoji: "👍", label: "Thumbs Up" },
+              { emoji: "😂", label: "Laugh" },
             { emoji: "👏", label: "Clap" },
             { emoji: "🎉", label: "Tada" },
             { emoji: "❤️", label: "Love" },

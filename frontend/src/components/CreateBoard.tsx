@@ -97,8 +97,9 @@ export default function CreateBoard() {
   const sessions = getSessions();
 
   return (
-    <div className="min-h-screen bg-background flex items-center justify-center p-4">
-      <div className="w-full max-w-lg space-y-4">
+    <div className="min-h-screen bg-background flex items-start justify-center p-4">
+      <div className="flex gap-4 items-start w-full max-w-3xl mt-[10vh]">
+        <div className="flex-1 min-w-0">
         <Card>
           <CardHeader>
             <CardTitle className="text-2xl">🔄 RetroBoard</CardTitle>
@@ -180,8 +181,10 @@ export default function CreateBoard() {
             </Button>
           </CardContent>
         </Card>
+        </div>
 
         {sessions.length > 0 && (
+          <div className="w-72 shrink-0">
           <Card>
             <CardHeader className="pb-3">
               <CardTitle className="text-base">Recent Boards</CardTitle>
@@ -208,6 +211,7 @@ export default function CreateBoard() {
               ))}
             </CardContent>
           </Card>
+          </div>
         )}
       </div>
     </div>
