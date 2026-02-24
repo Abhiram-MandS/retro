@@ -61,9 +61,9 @@ Real-time, multi-user online retrospective board with a Kanban-style UI.
 
 ```
 ┌──────────────────────┐     ┌──────────────────────┐
-│  Frontend (Vite)     │     │  Backend (uvicorn)    │
-│  Static SPA files    │────▶│  FastAPI + WebSocket  │
-│  localhost:5173       │     │  SQLite (aiosqlite)   │
+│  Frontend (Vite)     │     │  Backend (uvicorn)   │
+│  Static SPA files    │────▶│  FastAPI + WebSocket │
+│  localhost:5173      │     │  SQLite (aiosqlite)  │
 └──────────────────────┘     └──────────────────────┘
 ```
 
@@ -296,4 +296,4 @@ Connect: `ws://host/ws/{slug}?token={user_token}`
 
 ## License
 
-[O'Saasy](https://github.com/basecamp/policies/blob/master/LICENSE-OSAASY.md) — free to use, modify, and distribute, but you can't resell the software as a competing hosted service.
+[O'Saasy](https://osaasy.dev/) — free to use, modify, and distribute, but you can't resell the software as a competing hosted service.
