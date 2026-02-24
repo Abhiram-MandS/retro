@@ -25,6 +25,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import PhaseControls from "./PhaseControls";
 import ActionsPanel, { exportToMarkdown } from "./ActionsPanel";
+import EmojiReactions from "./EmojiReactions";
 
 export default function RetroBoard() {
   const { slug } = useParams<{ slug: string }>();
@@ -39,6 +40,7 @@ export default function RetroBoard() {
   const participants = useBoardStore((s) => s.participants);
   const timerHasStarted = useBoardStore((s) => s.timerHasStarted);
   const draggedCards = useBoardStore((s) => s.draggedCards);
+  const avatarEmojis = useBoardStore((s) => s.avatarEmojis);
 
   // Key to force Kanban re-render after drag (prevents card swapping)
   const [kanbanKey, setKanbanKey] = useState(0);
@@ -333,6 +335,7 @@ export default function RetroBoard() {
 
   return (
     <div className="h-screen flex flex-col bg-background">
+      <EmojiReactions />
       {/* Header */}
       <header className="border-b bg-card px-4 py-3 flex items-center justify-between">
         <h1 className="text-lg font-semibold">🔄 {board.name}</h1>
@@ -367,12 +370,13 @@ export default function RetroBoard() {
                     const votesRemaining = isVoting && p.votes_used !== undefined
                       ? board.votes_per_user - p.votes_used
                       : null;
+                    const avatarEmojiData = avatarEmojis[p.token];
                     return (
                       <Tooltip key={p.token}>
                         <TooltipTrigger asChild>
                           <span
                             className={cn(
-                              "inline-flex items-center justify-center size-7 rounded-full text-xs font-medium border-2 border-background cursor-default",
+                              "relative inline-flex items-center justify-center size-7 rounded-full text-xs font-medium border-2 border-background cursor-default",
                               doneVoting
                                 ? "bg-green-600 text-white"
                                 : p.token === userToken
@@ -381,6 +385,17 @@ export default function RetroBoard() {
                             )}
                           >
                             {p.display_name.charAt(0).toUpperCase()}
+                            {avatarEmojiData && (
+                              <span
+                                key={avatarEmojiData.animKey}
+                                className={cn(
+                                  "absolute inset-0 flex items-center justify-center rounded-full bg-background text-sm",
+                                  avatarEmojiData.skipFadeIn ? "avatar-emoji-swap" : "avatar-emoji-pop"
+                                )}
+                              >
+                                {avatarEmojiData.emoji}
+                              </span>
+                            )}
                           </span>
                         </TooltipTrigger>
                         <TooltipContent>

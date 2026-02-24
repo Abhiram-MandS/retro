@@ -248,6 +248,16 @@ async def websocket_endpoint(ws: WebSocket, slug: str, token: str = ""):
                     })
                     await _broadcast_participants(slug, db, board)
 
+                elif msg_type == "reaction":
+                    if board.phase != Phase.ACTIONS:
+                        continue
+                    emoji = data.get("emoji", "")
+                    if emoji:
+                        await manager.broadcast(slug, {
+                            "type": "reaction",
+                            "data": {"emoji": emoji, "token": token},
+                        })
+
                 elif msg_type == "add_action":
                     if board.phase != Phase.ACTIONS:
                         continue

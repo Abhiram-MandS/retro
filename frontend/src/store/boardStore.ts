@@ -7,6 +7,12 @@ import type {
   Participant,
 } from "@/types";
 
+export interface FlyingReaction {
+  id: string;
+  emoji: string;
+  left: number;
+}
+
 interface BoardState {
   board: BoardData | null;
   myVotes: string[];
@@ -17,6 +23,9 @@ interface BoardState {
   participants: Participant[];
   // card_id -> user_token for cards being dragged by other users
   draggedCards: Record<string, string>;
+  reactions: FlyingReaction[];
+  // token -> emoji for temporary avatar override
+  avatarEmojis: Record<string, { emoji: string; animKey: string; skipFadeIn: boolean }>;
 
   setBoard: (board: BoardData) => void;
   setPhase: (phase: Phase) => void;
@@ -34,6 +43,10 @@ interface BoardState {
   setCardDragging: (cardId: string, userToken: string) => void;
   clearCardDragging: (cardId: string) => void;
   clearAllDragging: () => void;
+  addReaction: (emoji: string) => void;
+  removeReaction: (id: string) => void;
+  setAvatarEmoji: (token: string, emoji: string, skipFadeIn: boolean) => void;
+  clearAvatarEmoji: (token: string) => void;
 }
 
 export const useBoardStore = create<BoardState>((set) => ({
@@ -45,6 +58,8 @@ export const useBoardStore = create<BoardState>((set) => ({
   connected: false,
   participants: [],
   draggedCards: {},
+  reactions: [],
+  avatarEmojis: {},
 
   setBoard: (board) => set({
     board,
@@ -152,4 +167,30 @@ export const useBoardStore = create<BoardState>((set) => ({
     }),
 
   clearAllDragging: () => set({ draggedCards: {} }),
+
+  addReaction: (emoji) => {
+    const id = `${Date.now()}-${Math.random()}`;
+    const left = 20 + Math.random() * 60;
+    set((state) => ({ reactions: [...state.reactions, { id, emoji, left }] }));
+    setTimeout(() => {
+      set((state) => ({ reactions: state.reactions.filter((r) => r.id !== id) }));
+    }, 2000);
+  },
+
+  removeReaction: (id) =>
+    set((state) => ({ reactions: state.reactions.filter((r) => r.id !== id) })),
+
+  setAvatarEmoji: (token, emoji, skipFadeIn) =>
+    set((state) => ({
+      avatarEmojis: {
+        ...state.avatarEmojis,
+        [token]: { emoji, animKey: `${Date.now()}-${Math.random()}`, skipFadeIn },
+      },
+    })),
+
+  clearAvatarEmoji: (token) =>
+    set((state) => {
+      const { [token]: _, ...rest } = state.avatarEmojis;
+      return { avatarEmojis: rest };
+    }),
 }));

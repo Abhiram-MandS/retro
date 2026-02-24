@@ -8,8 +8,16 @@ from sqlalchemy.orm import selectinload
 from app.models import ActionItem, Board, Card, Column, Phase, Vote
 
 
+_ALNUM = "abcdefghijklmnopqrstuvwxyz0123456789"
+
+
 def _slug() -> str:
-    return nanoid(size=8)
+    slug = nanoid(size=8)
+    if not slug[0].isalnum():
+        slug = nanoid(alphabet=_ALNUM, size=1) + slug[1:]
+    if not slug[-1].isalnum():
+        slug = slug[:-1] + nanoid(alphabet=_ALNUM, size=1)
+    return slug
 
 
 async def create_board(db: AsyncSession, name: str, columns: list[dict]) -> Board:

@@ -7,6 +7,7 @@ const WS_URL = import.meta.env.VITE_WS_URL || `${window.location.protocol === "h
 export function useWebSocket(slug: string | undefined, token: string, displayName: string | null) {
   const wsRef = useRef<WebSocket | null>(null);
   const store = useBoardStore();
+  const avatarTimeouts = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
 
   useEffect(() => {
     if (!slug || !token) return;
@@ -83,6 +84,20 @@ export function useWebSocket(slug: string | undefined, token: string, displayNam
           break;
         case "card_drag_ended":
           store.clearCardDragging(msg.data.card_id);
+          break;
+        case "reaction":
+          store.addReaction(msg.data.emoji);
+          if (msg.data.token) {
+            const t = msg.data.token;
+            const isActive = t in avatarTimeouts.current;
+            if (isActive) clearTimeout(avatarTimeouts.current[t]);
+            store.setAvatarEmoji(t, msg.data.emoji, isActive);
+            const duration = isActive ? 300 : 400;
+            avatarTimeouts.current[t] = setTimeout(() => {
+              store.clearAvatarEmoji(t);
+              delete avatarTimeouts.current[t];
+            }, duration);
+          }
           break;
       }
     };

@@ -32,17 +32,41 @@ export default function PhaseControls({ send, slug }: Props) {
   const formatTime = (s: number) =>
     `${Math.floor(s / 60)}:${(s % 60).toString().padStart(2, "0")}`;
 
-  // Non-master users: show phase + timer only
+  const phaseLabel = board.phase === "WRITING" && !timerHasStarted ? "WAITING" : board.phase;
+
+  // Non-master users: show phase + timer + emoji reactions
   if (!isMaster) {
-    if (timerRemaining === null || board.phase === "GROUPING" || board.phase === "ACTIONS") return null;
     return (
       <div className="bg-muted border-b px-4 py-3 flex items-center gap-3 text-sm">
         <Badge variant="outline" className="text-xs font-semibold">
-          Phase: {board.phase}
+          Phase: {phaseLabel}
         </Badge>
-        <Badge variant={timerRemaining < 30 ? "destructive" : "default"} className="text-base font-mono px-3 py-1">
-          ⏱ {formatTime(timerRemaining)}
-        </Badge>
+        {timerRemaining !== null && (board.phase === "WRITING" || board.phase === "VOTING") && (
+          <Badge variant={timerRemaining < 30 ? "destructive" : "default"} className="text-base font-mono px-3 py-1">
+            ⏱ {formatTime(timerRemaining)}
+          </Badge>
+        )}
+        {board.phase === "ACTIONS" && (
+          <div className="flex items-center gap-1.5">
+            {[
+              { emoji: "😂", label: "Laugh" },
+              { emoji: "👏", label: "Clap" },
+              { emoji: "🎉", label: "Tada" },
+              { emoji: "❤️", label: "Love" },
+            ].map(({ emoji, label }) => (
+              <Button
+                key={label}
+                variant="outline"
+                size="sm"
+                className="text-base px-2.5 h-8"
+                title={label}
+                onClick={() => send("reaction", { emoji })}
+              >
+                {emoji}
+              </Button>
+            ))}
+          </div>
+        )}
       </div>
     );
   }
@@ -66,7 +90,7 @@ export default function PhaseControls({ send, slug }: Props) {
   return (
     <div className="bg-muted border-b px-4 py-3 flex items-center gap-3 flex-wrap text-sm">
       <Badge variant="outline" className="text-xs font-semibold">
-        Phase: {board.phase}
+        Phase: {phaseLabel}
       </Badge>
 
       {timerRemaining !== null && (board.phase === "WRITING" || board.phase === "VOTING") && (
@@ -175,6 +199,28 @@ export default function PhaseControls({ send, slug }: Props) {
             → Finish Voting
           </Button>
         </>
+      )}
+
+      {board.phase === "ACTIONS" && (
+        <div className="flex items-center gap-1.5">
+          {[
+            { emoji: "😂", label: "Laugh" },
+            { emoji: "👏", label: "Clap" },
+            { emoji: "🎉", label: "Tada" },
+            { emoji: "❤️", label: "Love" },
+          ].map(({ emoji, label }) => (
+            <Button
+              key={label}
+              variant="outline"
+              size="sm"
+              className="text-base px-2.5 h-8"
+              title={label}
+              onClick={() => send("reaction", { emoji })}
+            >
+              {emoji}
+            </Button>
+          ))}
+        </div>
       )}
     </div>
   );
