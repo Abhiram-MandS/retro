@@ -23,6 +23,8 @@ interface BoardState {
   participants: Participant[];
   // card_id -> user_token for cards being dragged by other users
   draggedCards: Record<string, string>;
+  dropTargetCardId: string | null;
+  dragColor: string | null;
   reactions: FlyingReaction[];
   // token -> emoji for temporary avatar override
   avatarEmojis: Record<string, { emoji: string; animKey: string; skipFadeIn: boolean }>;
@@ -43,6 +45,8 @@ interface BoardState {
   setCardDragging: (cardId: string, userToken: string) => void;
   clearCardDragging: (cardId: string) => void;
   clearAllDragging: () => void;
+  setDropTargetCard: (cardId: string | null) => void;
+  setDragColor: (color: string | null) => void;
   addReaction: (emoji: string) => void;
   removeReaction: (id: string) => void;
   setAvatarEmoji: (token: string, emoji: string, skipFadeIn: boolean) => void;
@@ -58,6 +62,8 @@ export const useBoardStore = create<BoardState>((set) => ({
   connected: false,
   participants: [],
   draggedCards: {},
+  dropTargetCardId: null,
+  dragColor: null,
   reactions: [],
   avatarEmojis: {},
 
@@ -166,7 +172,11 @@ export const useBoardStore = create<BoardState>((set) => ({
       return { draggedCards: rest };
     }),
 
-  clearAllDragging: () => set({ draggedCards: {} }),
+  clearAllDragging: () => set({ draggedCards: {}, dropTargetCardId: null, dragColor: null }),
+
+  setDropTargetCard: (cardId) => set({ dropTargetCardId: cardId }),
+
+  setDragColor: (color) => set({ dragColor: color }),
 
   addReaction: (emoji) => {
     const id = `${Date.now()}-${Math.random()}`;

@@ -40,6 +40,7 @@ export default function RetroBoard() {
   const participants = useBoardStore((s) => s.participants);
   const timerHasStarted = useBoardStore((s) => s.timerHasStarted);
   const draggedCards = useBoardStore((s) => s.draggedCards);
+  const dropTargetCardId = useBoardStore((s) => s.dropTargetCardId);
   const avatarEmojis = useBoardStore((s) => s.avatarEmojis);
 
   // Key to force Kanban re-render after drag (prevents card swapping)
@@ -47,6 +48,11 @@ export default function RetroBoard() {
 
   // Track the card currently being dragged by this user (ref to avoid re-render mid-drag)
   const myDragCardRef = useRef<string | null>(null);
+  const myDropTargetRef = useRef<string | null>(null);
+  const myDragColorRef = useRef<string | null>(null);
+
+  const DRAG_COLORS = ["rgba(239,68,68,0.3)", "rgba(59,130,246,0.3)", "rgba(34,197,94,0.3)", "rgba(234,179,8,0.3)"];
+  const pickDragColor = () => DRAG_COLORS[Math.floor(Math.random() * DRAG_COLORS.length)];
 
   const [cardInputs, setCardInputs] = useState<Record<string, string>>({});
   const [editingCardId, setEditingCardId] = useState<string | null>(null);
@@ -184,11 +190,31 @@ export default function RetroBoard() {
   const handleCardDndStateChange = (info: { state: { type: string }; card?: { id: string } }) => {
     if (!isGrouping) return;
     if (info.state.type === "is-dragging" && info.card) {
+      if (myDragCardRef.current === info.card.id) return;
       myDragCardRef.current = info.card.id;
-      send("drag_start", { card_id: info.card.id });
-    } else if (info.state.type === "idle" && info.card && info.card.id === myDragCardRef.current) {
-      send("drag_end", { card_id: myDragCardRef.current });
-      myDragCardRef.current = null;
+      const color = pickDragColor();
+      myDragColorRef.current = color;
+      send("drag_start", { card_id: info.card.id, color });
+      useBoardStore.getState().setDragColor(color);
+    } else if (info.state.type === "is-over" && info.card) {
+      if (myDropTargetRef.current !== info.card.id) {
+        myDropTargetRef.current = info.card.id;
+        send("drag_over", { card_id: info.card.id, color: myDragColorRef.current });
+        useBoardStore.getState().setDropTargetCard(info.card.id);
+      }
+    } else if (info.state.type === "idle" && info.card) {
+      if (info.card.id === myDragCardRef.current) {
+        send("drag_end", { card_id: myDragCardRef.current });
+        myDragCardRef.current = null;
+        myDropTargetRef.current = null;
+        myDragColorRef.current = null;
+        useBoardStore.getState().setDropTargetCard(null);
+        useBoardStore.getState().setDragColor(null);
+      } else if (info.card.id === myDropTargetRef.current) {
+        myDropTargetRef.current = null;
+        send("drag_over", { card_id: null });
+        useBoardStore.getState().setDropTargetCard(null);
+      }
     }
   };
 
@@ -229,6 +255,9 @@ export default function RetroBoard() {
         const isVoted = myVoteCount > 0;
         const isEditing = editingCardId === data.id;
         const lockedByOther = data.content?.lockedByOther || false;
+        const isDropTarget = isGrouping && dropTargetCardId === data.id;
+        const isDraggedByOther = data.id in draggedCards;
+        const tintColor = (isDropTarget || isDraggedByOther) ? useBoardStore.getState().dragColor : null;
 
         const startEditing = (e: React.MouseEvent) => {
           if (!isOwn || board.phase !== "WRITING") return;
@@ -249,7 +278,7 @@ export default function RetroBoard() {
         return (
           <div
             className={cn(
-              "rounded-lg border bg-card p-3 text-sm shadow-sm transition-colors overflow-hidden break-words",
+              "rounded-lg border bg-card p-3 text-sm shadow-sm transition-colors overflow-hidden break-words relative",
               isOwn && board.phase === "WRITING" && "border-primary/30 bg-primary/5",
               isVoted && isVoting && "border-primary ring-1 ring-primary/30",
               isVoting && "cursor-pointer hover:bg-accent",
@@ -259,6 +288,12 @@ export default function RetroBoard() {
             )}
             onClick={(e) => isVoting ? handleVote(data.id) : startEditing(e)}
           >
+            {tintColor && (
+              <div
+                className="absolute inset-0 rounded-lg pointer-events-none z-10"
+                style={{ backgroundColor: tintColor }}
+              />
+            )}
             {isEditing ? (
               <Textarea
                 value={editingCardText}

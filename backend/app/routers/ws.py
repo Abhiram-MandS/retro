@@ -196,10 +196,11 @@ async def websocket_endpoint(ws: WebSocket, slug: str, token: str = ""):
                     if board.phase != Phase.GROUPING:
                         continue
                     card_id = data.get("card_id")
+                    color = data.get("color")
                     if card_id and manager.start_drag(slug, token, card_id):
                         await manager.broadcast(slug, {
                             "type": "card_drag_started",
-                            "data": {"card_id": card_id, "user_token": token},
+                            "data": {"card_id": card_id, "user_token": token, "color": color},
                         }, exclude_token=token)
 
                 elif msg_type == "drag_end":
@@ -212,6 +213,20 @@ async def websocket_endpoint(ws: WebSocket, slug: str, token: str = ""):
                             "type": "card_drag_ended",
                             "data": {"card_id": card_id, "user_token": token},
                         }, exclude_token=token)
+                        await manager.broadcast(slug, {
+                            "type": "card_drag_over",
+                            "data": {"card_id": None},
+                        })
+
+                elif msg_type == "drag_over":
+                    if board.phase != Phase.GROUPING:
+                        continue
+                    target_card_id = data.get("card_id")
+                    color = data.get("color")
+                    await manager.broadcast(slug, {
+                        "type": "card_drag_over",
+                        "data": {"card_id": target_card_id, "color": color},
+                    }, exclude_token=token)
 
                 elif msg_type == "vote":
                     if board.phase != Phase.VOTING:

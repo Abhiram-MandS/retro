@@ -81,9 +81,15 @@ export function useWebSocket(slug: string | undefined, token: string, displayNam
           break;
         case "card_drag_started":
           store.setCardDragging(msg.data.card_id, msg.data.user_token);
+          if (msg.data.color) store.setDragColor(msg.data.color);
           break;
         case "card_drag_ended":
           store.clearCardDragging(msg.data.card_id);
+          store.setDragColor(null);
+          break;
+        case "card_drag_over":
+          store.setDropTargetCard(msg.data.card_id ?? null);
+          if (msg.data.color) store.setDragColor(msg.data.color);
           break;
         case "reaction":
           store.addReaction(msg.data.emoji);
