@@ -274,7 +274,7 @@ async def websocket_endpoint(ws: WebSocket, slug: str, token: str = ""):
                         })
 
                 elif msg_type == "add_action":
-                    if board.phase != Phase.ACTIONS:
+                    if board.phase not in (Phase.GROUPING, Phase.VOTING, Phase.ACTIONS):
                         continue
                     item = await add_action_item(db, board.id, data["text"])
                     await manager.broadcast(slug, {
@@ -283,7 +283,7 @@ async def websocket_endpoint(ws: WebSocket, slug: str, token: str = ""):
                     })
 
                 elif msg_type == "update_action":
-                    if board.phase != Phase.ACTIONS:
+                    if board.phase not in (Phase.GROUPING, Phase.VOTING, Phase.ACTIONS):
                         continue
                     item = await update_action_item(db, data["action_id"], data["text"])
                     if item:

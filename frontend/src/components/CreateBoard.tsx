@@ -163,7 +163,7 @@ export default function CreateBoard() {
                 <span className="shrink-0 text-xs text-muted-foreground w-8 text-center">🔒</span>
               </div>
               <p className="text-xs text-muted-foreground">
-                The Actions column is revealed automatically in the final phase.
+                The Actions column is always visible and enabled from the Grouping phase.
               </p>
               <Button variant="outline" size="sm" onClick={addColumn}>
                 + Add Column
