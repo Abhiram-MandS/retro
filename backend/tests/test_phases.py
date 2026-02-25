@@ -271,6 +271,135 @@ def test_merge_not_allowed_in_writing(tc):
     assert len(cards) == 2
 
 
+def test_ungroup_card_in_grouping(tc):
+    """Ungrouping a merged card restores it as a standalone card."""
+    slug, master_token, board = _create_board(tc)
+    col_id = board["columns"][0]["id"]
+    _start_writing_timer(tc, slug, master_token)
+
+    # Add two cards
+    with tc.websocket_connect(f"/ws/{slug}?token=user1") as ws:
+        _ws_init(ws)
+        ws.send_text(json.dumps({
+            "type": "add_card",
+            "data": {"column_id": col_id, "text": "Card A"},
+        }))
+        card_a = json.loads(ws.receive_text())["data"]
+        ws.send_text(json.dumps({
+            "type": "add_card",
+            "data": {"column_id": col_id, "text": "Card B"},
+        }))
+        card_b = json.loads(ws.receive_text())["data"]
+
+    # Transition to GROUPING, merge, then ungroup
+    with tc.websocket_connect(f"/ws/{slug}?token=master") as ws:
+        _ws_init(ws)
+        ws.send_text(json.dumps({
+            "type": "change_phase",
+            "data": {"phase": "GROUPING", "master_token": master_token},
+        }))
+        msg = json.loads(ws.receive_text())
+        if msg["type"] == "timer_stopped":
+            ws.receive_text()  # board_state
+
+        # Merge A into B
+        ws.send_text(json.dumps({
+            "type": "merge_cards",
+            "data": {"source_id": card_a["id"], "target_id": card_b["id"]},
+        }))
+        merge_msg = json.loads(ws.receive_text())
+        assert merge_msg["type"] == "cards_merged"
+
+        # Ungroup A from B
+        ws.send_text(json.dumps({
+            "type": "ungroup_card",
+            "data": {"card_id": card_a["id"]},
+        }))
+        ungroup_msg = json.loads(ws.receive_text())
+        assert ungroup_msg["type"] == "card_ungrouped"
+        assert ungroup_msg["data"]["source"]["id"] == card_a["id"]
+        assert ungroup_msg["data"]["source"]["merged_into_id"] is None
+        assert ungroup_msg["data"]["target"]["id"] == card_b["id"]
+        # Target text should no longer contain Card A's text
+        assert "Card A" not in ungroup_msg["data"]["target"]["text"]
+        assert "Card B" in ungroup_msg["data"]["target"]["text"]
+
+    # Verify via REST
+    resp = tc.get(f"/api/boards/{slug}")
+    visible = [c for c in resp.json()["cards"] if c["merged_into_id"] is None]
+    assert len(visible) == 2
+
+
+def test_ungroup_not_allowed_in_writing(tc):
+    """Ungroup should be ignored when the board is in WRITING phase."""
+    slug, master_token, board = _create_board(tc)
+    col_id = board["columns"][0]["id"]
+    _start_writing_timer(tc, slug, master_token)
+
+    # Add two cards and merge them in GROUPING
+    with tc.websocket_connect(f"/ws/{slug}?token=user1") as ws:
+        _ws_init(ws)
+        ws.send_text(json.dumps({
+            "type": "add_card",
+            "data": {"column_id": col_id, "text": "Card X"},
+        }))
+        card_x = json.loads(ws.receive_text())["data"]
+        ws.send_text(json.dumps({
+            "type": "add_card",
+            "data": {"column_id": col_id, "text": "Card Y"},
+        }))
+        card_y = json.loads(ws.receive_text())["data"]
+
+    # Try ungroup in WRITING — should be ignored
+    with tc.websocket_connect(f"/ws/{slug}?token=user1") as ws:
+        _ws_init(ws)
+        ws.send_text(json.dumps({
+            "type": "ungroup_card",
+            "data": {"card_id": card_x["id"]},
+        }))
+
+    # Cards should remain as-is (both still visible, nothing changed)
+    resp = tc.get(f"/api/boards/{slug}")
+    visible = [c for c in resp.json()["cards"] if c["merged_into_id"] is None]
+    assert len(visible) == 2
+
+
+def test_ungroup_nonmerged_card_no_op(tc):
+    """Ungrouping a card that isn't merged should be a no-op."""
+    slug, master_token, board = _create_board(tc)
+    col_id = board["columns"][0]["id"]
+    _start_writing_timer(tc, slug, master_token)
+
+    with tc.websocket_connect(f"/ws/{slug}?token=user1") as ws:
+        _ws_init(ws)
+        ws.send_text(json.dumps({
+            "type": "add_card",
+            "data": {"column_id": col_id, "text": "Solo card"},
+        }))
+        card = json.loads(ws.receive_text())["data"]
+
+        # Advance to GROUPING in the same connection
+        ws.send_text(json.dumps({
+            "type": "change_phase",
+            "data": {"phase": "GROUPING", "master_token": master_token},
+        }))
+        msg = json.loads(ws.receive_text())
+        if msg["type"] == "timer_stopped":
+            ws.receive_text()  # board_state
+
+        # Try ungroup on a card that was never merged — should be a no-op
+        ws.send_text(json.dumps({
+            "type": "ungroup_card",
+            "data": {"card_id": card["id"]},
+        }))
+
+    # Verify via REST that nothing changed
+    resp = tc.get(f"/api/boards/{slug}")
+    visible = [c for c in resp.json()["cards"] if c["merged_into_id"] is None]
+    assert len(visible) == 1
+    assert visible[0]["text"] == "Solo card"
+
+
 # ---- Voting Phase Tests ----
 
 def test_voting_basic(tc):

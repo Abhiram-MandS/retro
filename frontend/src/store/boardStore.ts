@@ -35,6 +35,7 @@ interface BoardState {
   addCard: (card: CardData) => void;
   updateCard: (card: CardData) => void;
   mergeCards: (sourceId: string, targetId: string, targetText: string) => void;
+  ungroupCard: (source: CardData, target: CardData) => void;
   setMyVotes: (cardIds: string[]) => void;
   setTimerRemaining: (remaining: number | null) => void;
   setTimerActive: (active: boolean) => void;
@@ -125,6 +126,21 @@ export const useBoardStore = create<BoardState>((set) => ({
             if (c.id === sourceId)
               return { ...c, merged_into_id: targetId };
             if (c.id === targetId) return { ...c, text: targetText };
+            return c;
+          }),
+        },
+      };
+    }),
+
+  ungroupCard: (source, target) =>
+    set((state) => {
+      if (!state.board) return state;
+      return {
+        board: {
+          ...state.board,
+          cards: state.board.cards.map((c) => {
+            if (c.id === source.id) return { ...source };
+            if (c.id === target.id) return { ...target };
             return c;
           }),
         },

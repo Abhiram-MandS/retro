@@ -21,6 +21,7 @@ from app.services.board_service import (
     mask_text,
     merge_cards,
     remove_vote,
+    ungroup_card,
     update_action_item,
     update_card,
     update_voting_config,
@@ -189,6 +190,22 @@ async def websocket_endpoint(ws: WebSocket, slug: str, token: str = ""):
                                 "source_id": source.id,
                                 "target_id": target.id,
                                 "target_text": target.text,
+                            },
+                        })
+
+                elif msg_type == "ungroup_card":
+                    if board.phase != Phase.GROUPING:
+                        continue
+                    result = await ungroup_card(db, data["card_id"])
+                    if result:
+                        source, target = result
+                        source_out = CardOut.model_validate(source).model_dump(mode="json")
+                        target_out = CardOut.model_validate(target).model_dump(mode="json")
+                        await manager.broadcast(slug, {
+                            "type": "card_ungrouped",
+                            "data": {
+                                "source": source_out,
+                                "target": target_out,
                             },
                         })
 

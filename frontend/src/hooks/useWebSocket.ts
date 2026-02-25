@@ -49,6 +49,12 @@ export function useWebSocket(slug: string | undefined, token: string, displayNam
             msg.data.target_text
           );
           break;
+        case "card_ungrouped":
+          store.ungroupCard(
+            msg.data.source as CardData,
+            msg.data.target as CardData
+          );
+          break;
         case "phase_changed":
           store.setPhase(msg.data.phase);
           store.setTimerHasStarted(false);

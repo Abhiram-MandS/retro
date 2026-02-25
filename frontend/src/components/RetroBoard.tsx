@@ -2,6 +2,7 @@ import { useParams, useNavigate } from "react-router-dom";
 import { useMemo, useState, useEffect, useRef } from "react";
 import { Kanban } from "react-kanban-kit";
 import type { BoardData as KanbanBoardData } from "react-kanban-kit";
+import type { CardData } from "@/types";
 
 import { useBoardStore } from "@/store/boardStore";
 import { useWebSocket } from "@/hooks/useWebSocket";
@@ -59,6 +60,8 @@ export default function RetroBoard() {
   const [editingCardText, setEditingCardText] = useState("");
   const [linkCopied, setLinkCopied] = useState(false);
   const [exported, setExported] = useState(false);
+  // Track sub-card drag for ungroup
+  const [ungroupDragCardId, setUngroupDragCardId] = useState<string | null>(null);
 
   // Save session to localStorage for quick re-access
   useEffect(() => {
@@ -66,6 +69,19 @@ export default function RetroBoard() {
   }, [board?.name, slug]);
 
   const visibleCards = board?.cards.filter((c) => c.merged_into_id === null) ?? [];
+
+  // Build a map of parent card ID -> merged child cards
+  const mergedChildrenMap = useMemo(() => {
+    if (!board) return {} as Record<string, CardData[]>;
+    const map: Record<string, CardData[]> = {};
+    for (const card of board.cards) {
+      if (card.merged_into_id) {
+        if (!map[card.merged_into_id]) map[card.merged_into_id] = [];
+        map[card.merged_into_id].push(card);
+      }
+    }
+    return map;
+  }, [board?.cards]);
 
   // Token → display name map
   const participantNames = useMemo(() => {
@@ -394,6 +410,34 @@ export default function RetroBoard() {
                   : "vote"}
               </div>
             )}
+
+            {/* Merged children – draggable chips for ungrouping */}
+            {isGrouping && (mergedChildrenMap[data.id]?.length ?? 0) > 0 && (
+              <div className="mt-2 pt-2 border-t border-dashed border-border/60 space-y-1">
+                <div className="text-[10px] uppercase tracking-wider text-muted-foreground font-semibold flex items-center gap-1">
+                  <span>🔗</span>
+                  {mergedChildrenMap[data.id].length} merged
+                </div>
+                {mergedChildrenMap[data.id].map((child: CardData) => (
+                  <div
+                    key={child.id}
+                    draggable
+                    onDragStart={(e) => {
+                      e.stopPropagation();
+                      e.dataTransfer.setData("application/x-ungroup-card", child.id);
+                      e.dataTransfer.effectAllowed = "move";
+                      setTimeout(() => setUngroupDragCardId(child.id), 0);
+                    }}
+                    onDragEnd={() => setUngroupDragCardId(null)}
+                    className="flex items-center gap-1.5 px-2 py-1 rounded-md text-xs bg-muted/80 border border-border/40 cursor-grab hover:bg-muted active:cursor-grabbing transition-colors group"
+                  >
+                    <span className="text-muted-foreground text-[10px] shrink-0">⋮⋮</span>
+                    <span className="truncate flex-1">{child.text.split("\n───\n")[0]}</span>
+                    <span className="text-muted-foreground opacity-0 group-hover:opacity-100 transition-opacity text-[10px] shrink-0" title="Drag to ungroup">↗</span>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
         );
       },
@@ -625,6 +669,29 @@ export default function RetroBoard() {
         <ActionsPanel send={send} />
         </div>
       </div>
+
+      {/* Ungroup drop overlay — shown when dragging a merged sub-card */}
+      {ungroupDragCardId && (
+        <div
+          className="fixed inset-0 z-[100] bg-background/30 backdrop-blur-[1px] flex items-end justify-center pb-16 pointer-events-auto"
+          onDragOver={(e) => {
+            e.preventDefault();
+            e.dataTransfer.dropEffect = "move";
+          }}
+          onDrop={(e) => {
+            e.preventDefault();
+            const cardId = e.dataTransfer.getData("application/x-ungroup-card");
+            if (cardId) {
+              send("ungroup_card", { card_id: cardId });
+            }
+            setUngroupDragCardId(null);
+          }}
+        >
+          <div className="text-sm font-medium text-primary px-6 py-4 border-2 border-dashed border-primary/50 rounded-xl bg-background shadow-lg animate-in fade-in slide-in-from-bottom-4 duration-200">
+            Drop here to ungroup card
+          </div>
+        </div>
+      )}
     </div>
   );
 }

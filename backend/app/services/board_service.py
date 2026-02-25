@@ -267,6 +267,48 @@ async def finalize_votes(db: AsyncSession, board: Board) -> list[Card]:
     return cards
 
 
+async def ungroup_card(db: AsyncSession, card_id: str) -> tuple[Card, Card] | None:
+    """Remove a card from its merged group, restoring it as a standalone card."""
+    stmt = select(Card).where(Card.id == card_id)
+    result = await db.execute(stmt)
+    source = result.scalar_one_or_none()
+    if source is None or source.merged_into_id is None:
+        return None
+
+    target_stmt = select(Card).where(Card.id == source.merged_into_id)
+    target_result = await db.execute(target_stmt)
+    target = target_result.scalar_one_or_none()
+    if target is None:
+        return None
+
+    # Remove source's text contribution from the target's combined text
+    sep = "\n───\n"
+    needle = sep + source.text
+    idx = target.text.find(needle)
+    if idx >= 0:
+        target.text = target.text[:idx] + target.text[idx + len(needle):]
+    else:
+        # Source text might be at the beginning (unlikely but handle it)
+        needle = source.text + sep
+        if target.text.startswith(needle):
+            target.text = target.text[len(needle):]
+
+    # Detach source from group
+    source.merged_into_id = None
+
+    # Place source at the end of its column's visible cards
+    pos_stmt = select(Card).where(
+        Card.column_id == source.column_id, Card.merged_into_id.is_(None)
+    )
+    pos_result = await db.execute(pos_stmt)
+    source.position = len(pos_result.scalars().all())
+
+    await db.commit()
+    await db.refresh(source)
+    await db.refresh(target)
+    return source, target
+
+
 async def add_action_item(db: AsyncSession, board_id: str, text: str) -> ActionItem:
     stmt = select(ActionItem).where(ActionItem.board_id == board_id)
     result = await db.execute(stmt)
